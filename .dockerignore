@@ -1,0 +1,8 @@
+*
+!go.*
+!*.go
+!cmd/
+!cmd/**
+!web/
+!web/**
+!worker.py

@@ -1,0 +1,7 @@
+.env*
+!.env.example
+.vercel/
+.DS_Store
+*.db*
+blackbox
+site/demo/

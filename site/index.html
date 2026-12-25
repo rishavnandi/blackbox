@@ -3,11 +3,12 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#08090a" />
+    <meta name="theme-color" content="#0e0c15" />
     <meta name="color-scheme" content="dark" />
     <meta name="description" content="Blackbox is a self-hosted flight recorder for Linux and Docker. Continuously capture host metrics, container lifecycle events, and systemd journal logs in one local timeline." />
     <title>Blackbox — Flight recorder for Linux and Docker</title>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="preload" href="/fonts/archivo-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/fonts/geist-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/fonts/geist-mono-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="/styles.css" />
@@ -19,19 +20,19 @@
       <div class="container header-inner">
         <a class="brand" href="#top" aria-label="Blackbox home">
           <svg class="brand-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true">
-            <rect x="1.5" y="1.5" width="29" height="29" rx="7.5" fill="#0d0e11" stroke="#303540" stroke-width="1.5" />
-            <rect x="6.5" y="6.5" width="19" height="19" rx="4" stroke="#454c59" stroke-width="1.25" />
-            <circle cx="16" cy="16" r="4" fill="#ef4444" />
+            <rect x="1.5" y="1.5" width="29" height="29" rx="7" fill="#150f23" stroke="#7553ff" stroke-width="2" />
+            <rect x="6.5" y="6.5" width="19" height="19" rx="3.5" stroke="#d2fc31" stroke-opacity=".55" stroke-width="1.25" />
+            <circle cx="16" cy="16" r="4.25" fill="#f04438" />
           </svg>
-          <span class="brand-name">Blackbox</span>
+          <span class="brand-name">BLACKBOX</span>
           <span class="brand-tag">BB-01</span>
         </a>
 
         <nav class="site-nav" id="siteNav" aria-label="Main navigation">
-          <a href="#demo">Live demo</a>
-          <a href="#recording">Recording</a>
+          <a href="#demo">Console</a>
+          <a href="#recording">Evidence</a>
           <a href="#architecture">Isolation</a>
-          <a href="#install">Install</a>
+          <a href="#install">Deploy</a>
           <a href="https://github.com/rishavnandi/blackbox" target="_blank" rel="noreferrer">
             GitHub
             <svg class="inline-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 11 11 5M6 5h5v5" /></svg>
@@ -39,7 +40,7 @@
         </nav>
 
         <div class="header-actions">
-          <a class="btn btn-primary btn-sm" href="#install">Deploy</a>
+          <a class="btn btn-lime btn-sm" href="#install">Deploy</a>
           <button type="button" class="icon-btn nav-toggle" id="navToggle" aria-label="Toggle navigation" aria-controls="siteNav" aria-expanded="false">
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 6h13M3.5 10h13M3.5 14h13" /></svg>
           </button>
@@ -53,42 +54,48 @@
           <div class="hero-copy">
             <div class="status-pill">
               <span class="rec-dot" aria-hidden="true"></span>
-              <span>Self-hosted · Linux &amp; Docker</span>
+              <span>Self-hosted · Linux &amp; Docker · OpenCode v2</span>
             </div>
 
-            <h1 id="hero-heading">The flight recorder for Linux and Docker.</h1>
+            <h1 id="hero-heading">
+              THE FLIGHT RECORDER FOR <span class="hl-lime">LINUX &amp; DOCKER.</span>
+            </h1>
 
             <p class="hero-subhead">
-              Keep host telemetry, container lifecycle events, health probes, and systemd journal logs on one local clock—so every reboot, spike, or outage leaves exact evidence.
+              Record host telemetry, container lifecycle events, health probes, and systemd journal logs on one local clock—so every reboot, spike, or outage leaves exact evidence.
             </p>
 
             <div class="hero-cta">
-              <a class="btn btn-primary" href="#install">
+              <a class="btn btn-lime" href="#install">
                 Deploy on Linux
                 <svg class="inline-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8h9M8.5 4l4 4-4 4" /></svg>
               </a>
-              <a class="btn btn-secondary" href="#demo">Explore live demo</a>
+              <a class="btn btn-outline-light" href="#demo">Inspect live console</a>
             </div>
 
             <div class="scenario-strip" aria-label="Replay recorded incident scenarios">
-              <span class="scenario-heading">Replay an incident</span>
+              <span class="scenario-heading">Jump to a recorded incident</span>
               <div class="scenario-pills">
-                <a class="scenario-pill is-active" href="#demo" data-scenario="reboots" aria-current="true">
+                <a class="scenario-pill is-active" href="#demo" data-scenario="reboots" data-tone="crimson" aria-current="true">
+                  <span class="pill-bar" aria-hidden="true"></span>
                   <span class="pill-index">01</span>
                   <span class="pill-label">Host reboot</span>
                   <svg class="pill-spark" viewBox="0 0 40 16" aria-hidden="true"><path d="M1 12h7l3-2 4 3 4-9 3 9h5l3-10 3 9 6-1" /></svg>
                 </a>
-                <a class="scenario-pill" href="#demo" data-scenario="deployments">
+                <a class="scenario-pill" href="#demo" data-scenario="deployments" data-tone="violet">
+                  <span class="pill-bar" aria-hidden="true"></span>
                   <span class="pill-index">02</span>
                   <span class="pill-label">Deployments</span>
                   <svg class="pill-spark" viewBox="0 0 40 16" aria-hidden="true"><path d="M1 12h9V9h5v3h6V4h7v8h5V8h6" /></svg>
                 </a>
-                <a class="scenario-pill" href="#demo" data-scenario="memory">
+                <a class="scenario-pill" href="#demo" data-scenario="memory" data-tone="amber">
+                  <span class="pill-bar" aria-hidden="true"></span>
                   <span class="pill-index">03</span>
                   <span class="pill-label">Memory spike</span>
                   <svg class="pill-spark" viewBox="0 0 40 16" aria-hidden="true"><path d="M1 14l7-1 5-2 6-2 6-3 5-4 3 1 2 10 4-1" /></svg>
                 </a>
-                <a class="scenario-pill" href="#demo" data-scenario="outages">
+                <a class="scenario-pill" href="#demo" data-scenario="outages" data-tone="teal">
+                  <span class="pill-bar" aria-hidden="true"></span>
                   <span class="pill-index">04</span>
                   <span class="pill-label">Outage</span>
                   <svg class="pill-spark" viewBox="0 0 40 16" aria-hidden="true"><path d="M1 5h11l1 9h12l1-9h13" /></svg>
@@ -98,49 +105,54 @@
           </div>
 
           <div class="hero-visual">
-            <div class="hardware-stage">
-              <div class="hardware-glow" aria-hidden="true"></div>
-              <img
-                class="hardware-image"
-                src="/recorder.webp"
-                width="1254"
-                height="1254"
-                alt="Blackbox Model BB-01 flight recorder hardware enclosure with red recording indicator illuminated"
-                fetchpriority="high"
-              />
+            <div class="hardware-card">
+              <div class="hardware-bar">
+                <span class="hardware-code">MODEL BB-01 // ON-HOST</span>
+                <span class="hardware-rec"><i aria-hidden="true"></i>REC ACTIVE</span>
+              </div>
+              <div class="hardware-stage">
+                <div class="hardware-glow" aria-hidden="true"></div>
+                <img
+                  class="hardware-image"
+                  src="/recorder.webp"
+                  width="1254"
+                  height="1254"
+                  alt="Blackbox Model BB-01 flight recorder hardware enclosure with red recording indicator illuminated"
+                  fetchpriority="high"
+                />
+              </div>
+              <dl class="spec-rail" aria-label="Recorder specifications">
+                <div>
+                  <dt>Sampling</dt>
+                  <dd>10s interval</dd>
+                </div>
+                <div>
+                  <dt>Storage</dt>
+                  <dd>Local SQLite</dd>
+                </div>
+                <div>
+                  <dt>Retention</dt>
+                  <dd>30d default</dd>
+                </div>
+                <div>
+                  <dt>Binding</dt>
+                  <dd>127.0.0.1:7310</dd>
+                </div>
+              </dl>
             </div>
-
-            <dl class="spec-rail" aria-label="Recorder specifications">
-              <div>
-                <dt>Sampling</dt>
-                <dd>10s interval</dd>
-              </div>
-              <div>
-                <dt>Storage</dt>
-                <dd>Local SQLite</dd>
-              </div>
-              <div>
-                <dt>Retention</dt>
-                <dd>30d default</dd>
-              </div>
-              <div>
-                <dt>Binding</dt>
-                <dd>127.0.0.1:7310</dd>
-              </div>
-            </dl>
           </div>
         </div>
       </section>
 
-      <section class="section" id="demo" aria-labelledby="demo-heading">
+      <section class="section exhibit-band" id="demo" aria-labelledby="demo-heading">
         <div class="container">
           <div class="section-header">
             <div>
-              <p class="eyebrow">01 / Interactive recorder</p>
-              <h2 id="demo-heading">Inspect the full timeline around an incident.</h2>
+              <p class="eyebrow">01 / LIVE CONSOLE</p>
+              <h2 id="demo-heading">SCRUB THE FULL INCIDENT WINDOW.</h2>
             </div>
             <p class="section-lead">
-              Every view below runs the real Blackbox dashboard on simulated recordings. Switch incidents, scrub samples, or inspect raw evidence.
+              The live Blackbox console running on sample recordings. Switch incident replays, inspect raw evidence records, or toggle between dark and light themes.
             </p>
           </div>
 
@@ -162,7 +174,7 @@
               </div>
 
               <a class="exhibit-open" id="exhibitFullLink" href="/demo/?demo=reboots" target="_blank" rel="noreferrer">
-                Open full dashboard
+                Open full console
                 <svg class="inline-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 11 11 5M6 5h5v5" /></svg>
               </a>
             </div>
@@ -171,7 +183,7 @@
               class="exhibit-frame"
               id="dashboardFrame"
               src="/demo/?demo=reboots&amp;embed=1"
-              title="Interactive Blackbox dashboard showing recorded host telemetry and incident evidence"
+              title="Interactive Blackbox console showing recorded host telemetry and incident evidence"
               loading="lazy"
               allow="clipboard-write"
               referrerpolicy="same-origin"
@@ -180,22 +192,22 @@
         </div>
       </section>
 
-      <section class="section" id="recording" aria-labelledby="recording-heading">
+      <section class="section daylight-band" id="recording" aria-labelledby="recording-heading">
         <div class="container">
           <div class="section-header">
             <div>
-              <p class="eyebrow">02 / Recorded evidence</p>
-              <h2 id="recording-heading">Metrics, containers, and journal on one clock.</h2>
+              <p class="eyebrow">02 / EVIDENCE ON ONE CLOCK</p>
+              <h2 id="recording-heading">METRICS, CONTAINERS, AND JOURNAL TOGETHER.</h2>
             </div>
             <p class="section-lead">
-              No external agents, SaaS ingestion bills, or scattered dashboards. Blackbox correlates the signals you actually open SSH to find.
+              No SaaS ingestion bills, no scattered tabs, and no missing context after a crash. Blackbox correlates the exact signals you SSH in to hunt down.
             </p>
           </div>
 
           <div class="cap-grid">
             <a class="cap-card" href="/demo/?demo=reboots&amp;view=overview">
               <div class="cap-top">
-                <span class="cap-icon" aria-hidden="true">
+                <span class="cap-icon tone-teal" aria-hidden="true">
                   <svg viewBox="0 0 20 20"><path d="M2.5 13.5 6.5 9.5 9.5 12 13.5 5.5 17.5 10.5" /><path d="M2.5 16.5h15" /></svg>
                 </span>
                 <span class="cap-num">01</span>
@@ -207,97 +219,97 @@
 
             <a class="cap-card" href="/demo/?demo=deployments&amp;view=services">
               <div class="cap-top">
-                <span class="cap-icon" aria-hidden="true">
+                <span class="cap-icon tone-violet" aria-hidden="true">
                   <svg viewBox="0 0 20 20"><rect x="3" y="4" width="6" height="5" rx="1" /><rect x="11" y="4" width="6" height="5" rx="1" /><rect x="3" y="11" width="6" height="5" rx="1" /><rect x="11" y="11" width="6" height="5" rx="1" /></svg>
                 </span>
                 <span class="cap-num">02</span>
               </div>
               <h3>Docker lifecycle</h3>
-              <p>Tracks running inventory, image updates, restarts, exit codes, and OOM kills alongside per-container CPU and memory usage.</p>
+              <p>Tracks container inventory, image replacements, restarts, exit codes, and OOM kills alongside per-service CPU and memory footprints.</p>
               <span class="cap-link">Inspect services <svg class="inline-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8h9M8.5 4l4 4-4 4" /></svg></span>
             </a>
 
             <a class="cap-card" href="/demo/?demo=reboots&amp;view=timeline">
               <div class="cap-top">
-                <span class="cap-icon" aria-hidden="true">
+                <span class="cap-icon tone-amber" aria-hidden="true">
                   <svg viewBox="0 0 20 20"><path d="M4 5h12M4 10h9M4 15h11" /></svg>
                 </span>
                 <span class="cap-num">03</span>
               </div>
               <h3>Systemd journal &amp; boots</h3>
-              <p>Reads persistent systemd journals and boot IDs so kernel shutdowns, unit failures, and recovery steps appear beside the graph spike.</p>
+              <p>Indexes persistent systemd journals and boot IDs so kernel shutdowns, unit failures, and recovery steps sit right beside the graph spike.</p>
               <span class="cap-link">Inspect timeline <svg class="inline-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8h9M8.5 4l4 4-4 4" /></svg></span>
             </a>
 
             <a class="cap-card" href="/demo/?demo=outages&amp;view=changes">
               <div class="cap-top">
-                <span class="cap-icon" aria-hidden="true">
+                <span class="cap-icon tone-crimson" aria-hidden="true">
                   <svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="6.5" /><path d="M10 6.5V10l2.5 1.8" /></svg>
                 </span>
                 <span class="cap-num">04</span>
               </div>
-              <h3>Probes &amp; config diffs</h3>
-              <p>Run independent HTTP, TCP, DNS, and TLS checks, plus minute-by-minute SHA-256 change detection on read-only configuration mounts.</p>
+              <h3>Probes &amp; config watch</h3>
+              <p>Run independent HTTP, TCP, DNS, and TLS checks, plus minute-by-minute SHA-256 drift detection on read-only configuration mounts.</p>
               <span class="cap-link">Inspect changes <svg class="inline-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8h9M8.5 4l4 4-4 4" /></svg></span>
             </a>
           </div>
         </div>
       </section>
 
-      <section class="section" id="architecture" aria-labelledby="arch-heading">
+      <section class="section aubergine-band" id="architecture" aria-labelledby="arch-heading">
         <div class="container">
           <div class="section-header">
             <div>
-              <p class="eyebrow">03 / Isolation &amp; tooling</p>
-              <h2 id="arch-heading">Engineered to stay private on your host.</h2>
+              <p class="eyebrow">03 / ISOLATION &amp; TOOLING</p>
+              <h2 id="arch-heading">BUILT TO STAY PRIVATE ON YOUR HOST.</h2>
             </div>
             <p class="section-lead">
-              Every privilege boundary is explicit in Docker Compose—read-only root filesystems, dropped capabilities, and zero required cloud services.
+              Every privilege boundary is explicit in Docker Compose—read-only root filesystems, dropped capabilities, and zero required external cloud services.
             </p>
           </div>
 
           <div class="arch-grid">
-            <article class="arch-item">
-              <span class="arch-badge">Network</span>
+            <article class="arch-item tone-teal">
+              <span class="arch-badge">NETWORK</span>
               <h3>Loopback by default</h3>
-              <p>The recorder binds strictly to <code>127.0.0.1:7310</code> behind a bearer token. Reach it privately via Tailscale Serve or an SSH tunnel.</p>
+              <p>Binds strictly to <code>127.0.0.1:7310</code> behind constant-time bearer token auth. Expose privately over Tailscale Serve or an SSH tunnel.</p>
             </article>
-            <article class="arch-item">
-              <span class="arch-badge">Privilege</span>
+            <article class="arch-item tone-violet">
+              <span class="arch-badge">PRIVILEGE</span>
               <h3>Socket-isolated gate</h3>
-              <p>A network-disabled <code>gate</code> container owns the read-only Docker socket and permits only vetted GET endpoints for inventory and events.</p>
+              <p>A <code>network_mode: none</code> gate container owns the read-only Docker socket and allows only vetted read-only GET queries.</p>
             </article>
-            <article class="arch-item">
-              <span class="arch-badge">Optional AI &amp; MCP</span>
-              <h3>Local models or OpenCode 2</h3>
-              <p>Enable the isolated chat worker for local Ollama GGUF imports or opt-in OpenCode 2 free models, plus a read-only CLI and stdio MCP server.</p>
+            <article class="arch-item tone-lime">
+              <span class="arch-badge">OPTIONAL AI &amp; MCP</span>
+              <h3>Ollama GGUF, OpenCode 2 &amp; MCP</h3>
+              <p>Enable the unprivileged chat worker for local Ollama GGUF imports or opt-in OpenCode 2 free models, plus a read-only CLI and stdio MCP server.</p>
             </article>
           </div>
         </div>
       </section>
 
-      <section class="section" id="install" aria-labelledby="install-heading">
+      <section class="section install-band" id="install" aria-labelledby="install-heading">
         <div class="container install-grid">
           <div class="install-copy">
-            <p class="eyebrow">04 / Deploy</p>
-            <h2 id="install-heading">Up and recording in under a minute.</h2>
+            <p class="eyebrow">04 / DEPLOY</p>
+            <h2 id="install-heading">RECORDING IN THREE COMMANDS.</h2>
             <p class="section-lead">
-              Runs on any Ubuntu or Debian Linux host with Docker Engine, Compose v2, Git, and OpenSSL. Recordings persist in a named Docker volume with a 30-day default retention window.
+              Runs on Ubuntu or Debian Linux with Docker Engine, Compose v2, Git, and OpenSSL. Recordings persist in a named Docker volume with a 30-day default retention window.
             </p>
 
             <ul class="install-notes">
-              <li>Pulls multi-arch <code>ghcr.io/rishavnandi/blackbox:latest</code> (amd64 &amp; arm64)</li>
+              <li>Multi-arch <code>ghcr.io/rishavnandi/blackbox:latest</code> (amd64 &amp; arm64)</li>
               <li>Generates a private <code>BLACKBOX_TOKEN</code> in <code>.env</code> automatically</li>
-              <li>Optional remote fleet ingestion, webhook/Telegram/ntfy alerts, and MCP</li>
+              <li>Supports remote fleet ingestion, webhook/ntfy/Telegram alerts, and MCP</li>
             </ul>
 
             <div class="install-links">
               <a class="text-link" href="https://github.com/rishavnandi/blackbox#readme" target="_blank" rel="noreferrer">
-                Read the full manual
+                Read the manual
                 <svg class="inline-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 11 11 5M6 5h5v5" /></svg>
               </a>
               <a class="text-link" href="/demo/?demo=reboots">
-                Open interactive demo
+                Launch full-screen console
                 <svg class="inline-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8h9M8.5 4l4 4-4 4" /></svg>
               </a>
             </div>
@@ -337,7 +349,7 @@
             </div>
 
             <div class="terminal-foot">
-              <span>Then open <code>http://127.0.0.1:7310</code> or expose privately with Tailscale Serve.</span>
+              <span>Dashboard listens on <code>http://127.0.0.1:7310</code> — expose privately via Tailscale Serve.</span>
             </div>
           </div>
         </div>
@@ -349,19 +361,20 @@
         <div class="footer-brand">
           <a class="brand" href="#top" aria-label="Blackbox home">
             <svg class="brand-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true">
-              <rect x="1.5" y="1.5" width="29" height="29" rx="7.5" fill="#0d0e11" stroke="#303540" stroke-width="1.5" />
-              <rect x="6.5" y="6.5" width="19" height="19" rx="4" stroke="#454c59" stroke-width="1.25" />
-              <circle cx="16" cy="16" r="4" fill="#ef4444" />
+              <rect x="1.5" y="1.5" width="29" height="29" rx="7" fill="#150f23" stroke="#7553ff" stroke-width="2" />
+              <rect x="6.5" y="6.5" width="19" height="19" rx="3.5" stroke="#d2fc31" stroke-opacity=".55" stroke-width="1.25" />
+              <circle cx="16" cy="16" r="4.25" fill="#f04438" />
             </svg>
-            <span class="brand-name">Blackbox</span>
+            <span class="brand-name">BLACKBOX</span>
           </a>
           <p class="footer-note">Self-hosted flight recorder for Linux and Docker.</p>
         </div>
 
         <nav class="footer-links" aria-label="Footer navigation">
-          <a href="#demo">Live demo</a>
-          <a href="#recording">Recording</a>
-          <a href="#install">Install</a>
+          <a href="#demo">Console</a>
+          <a href="#recording">Evidence</a>
+          <a href="#architecture">Isolation</a>
+          <a href="#install">Deploy</a>
           <a href="https://github.com/rishavnandi/blackbox" target="_blank" rel="noreferrer">GitHub ↗</a>
           <a href="#top">Back to top ↑</a>
         </nav>

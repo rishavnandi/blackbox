@@ -117,9 +117,10 @@
     }
     document.documentElement.dataset.theme = mode;
     const dark = mode === "dark" || (mode === "system" && appearanceQuery.matches);
+    document.documentElement.dataset.resolvedTheme = dark ? "dark" : "light";
     document.documentElement.style.colorScheme = dark ? "dark" : "light";
     const themeColor = $("meta[name='theme-color']");
-    if (themeColor) themeColor.content = dark ? "#08090a" : "#fafafa";
+    if (themeColor) themeColor.content = dark ? "#0e0c15" : "#f4f4f0";
     $$('input[name="appearance"]').forEach(input => { input.checked = input.value === mode; });
     if (persist) {
       try {
@@ -340,9 +341,9 @@
   }
 
   function seriesTokens(css) {
-    if (state.metric === "memory") return { stroke: css.getPropertyValue("--series-memory").trim(), rgb: css.getPropertyValue("--series-memory-rgb").trim() || "167, 139, 250" };
-    if (state.metric === "load1") return { stroke: css.getPropertyValue("--series-load").trim(), rgb: css.getPropertyValue("--series-load-rgb").trim() || "251, 191, 36" };
-    return { stroke: css.getPropertyValue("--series-cpu").trim(), rgb: css.getPropertyValue("--series-cpu-rgb").trim() || "56, 189, 248" };
+    if (state.metric === "memory") return { stroke: css.getPropertyValue("--series-memory").trim(), rgb: css.getPropertyValue("--series-memory-rgb").trim() || "117, 83, 255" };
+    if (state.metric === "load1") return { stroke: css.getPropertyValue("--series-load").trim(), rgb: css.getPropertyValue("--series-load-rgb").trim() || "255, 201, 0" };
+    return { stroke: css.getPropertyValue("--series-cpu").trim(), rgb: css.getPropertyValue("--series-cpu-rgb").trim() || "55, 197, 173" };
   }
   function toChartValue(point) {
     if (state.metric === "memory") {
@@ -701,7 +702,7 @@
     filters.hidden = categories.length < 2;
     const rows = state.changes.filter(item => filter === "all" || item.category === filter);
     if (!rows.length) { $("#changeList").innerHTML = `<p class="empty-state">No ${filter === "all" ? "recorded" : esc(filter)} changes in this time range.</p>`; return; }
-    $("#changeList").innerHTML = rows.slice().sort((a, b) => new Date(b.created_at || b.timestamp) - new Date(a.created_at || a.timestamp)).map(item => `<article class="change-card" data-evidence="change:${esc(item.id || slug(item.title))}"><time>${esc(when(item.created_at || item.timestamp, { date: true }))}</time><div><h3>${esc(item.title || item.category || "Recorded change")}</h3><p>${esc(item.description || "No description recorded.")}</p></div><span class="tag">${esc(item.category || item.source || "system")}</span><button type="button" class="evidence-link" aria-label="Inspect event">→</button></article>`).join("");
+    $("#changeList").innerHTML = rows.slice().sort((a, b) => new Date(b.created_at || b.timestamp) - new Date(a.created_at || a.timestamp)).map(item => `<article class="change-card" data-severity="${esc(item.severity || "info")}" data-evidence="change:${esc(item.id || slug(item.title))}"><time>${esc(when(item.created_at || item.timestamp, { date: true }))}</time><div><h3>${esc(item.title || item.category || "Recorded change")}</h3><p>${esc(item.description || "No description recorded.")}</p></div><span class="tag">${esc(item.category || item.source || "system")}</span><button type="button" class="evidence-link" aria-label="Inspect event">→</button></article>`).join("");
   }
   function renderIncidents() {
     const open = state.incidents.filter(item => item.status === "open").length;
@@ -736,7 +737,7 @@
       if (!grouped.has(key)) grouped.set(key, []);
       grouped.get(key).push(item);
     });
-    $("#timelineBoard").innerHTML = [...grouped.entries()].map(([label, group]) => `<div class="timeline-day"><div class="timeline-day-label">${esc(label)}</div><div class="timeline-events">${group.map(item => `<div role="button" tabindex="0" class="timeline-event ${item.kind === "incident" ? "is-incident" : ""}" data-evidence="${item.kind}:${esc(item.id || slug(item.title))}"><div class="timeline-event-head"><time>${esc(when(item.time || eventTime(item)))}</time><strong>${esc(item.title || item.unit || "Recorded event")}</strong></div><p>${esc(item.description || "")}</p></div>`).join("")}</div></div>`).join("");
+    $("#timelineBoard").innerHTML = [...grouped.entries()].map(([label, group]) => `<div class="timeline-day"><div class="timeline-day-label">${esc(label)}</div><div class="timeline-events">${group.map(item => `<div role="button" tabindex="0" class="timeline-event ${item.kind === "incident" ? "is-incident" : ""}" data-kind="${esc(item.kind)}" data-severity="${esc(item.severity || item.priority || "info")}" data-evidence="${item.kind}:${esc(item.id || slug(item.title))}"><div class="timeline-event-head"><time>${esc(when(item.time || eventTime(item)))}</time><strong>${esc(item.title || item.unit || "Recorded event")}</strong></div><p>${esc(item.description || "")}</p></div>`).join("")}</div></div>`).join("");
   }
   const modelLibrary = window.createModelLibrary({state, api, discoverModels});
   function renderModels() { modelLibrary.render(); }

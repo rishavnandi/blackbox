@@ -3,10 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
-  <meta name="theme-color" content="#08090a">
+  <meta name="theme-color" content="#0e0c15">
   <meta name="description" content="Blackbox — a self-hosted flight recorder for Linux and Docker.">
   <title>Blackbox — Host recorder</title>
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="./fonts/archivo-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="./fonts/geist-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="./fonts/geist-mono-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
   <script src="./theme.js"></script>
@@ -23,54 +24,76 @@
       <div class="topbar-inner">
         <a class="brand" href="./" aria-label="Blackbox home">
           <svg class="brand-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true">
-            <rect x="1.5" y="1.5" width="29" height="29" rx="7.5" fill="var(--brand-plate)" stroke="var(--brand-ring)" stroke-width="1.5"/>
-            <rect x="6.5" y="6.5" width="19" height="19" rx="4" stroke="var(--brand-inner)" stroke-width="1.25"/>
-            <circle cx="16" cy="16" r="4.25" fill="var(--status-danger)"/>
+            <rect x="1.5" y="1.5" width="29" height="29" rx="7" fill="#150f23" stroke="#7553ff" stroke-width="2"/>
+            <rect x="6.5" y="6.5" width="19" height="19" rx="3.5" stroke="#d2fc31" stroke-opacity=".55" stroke-width="1.25"/>
+            <circle cx="16" cy="16" r="4.25" fill="#f04438"/>
           </svg>
-          <span>Blackbox</span>
+          <span class="brand-name">BLACKBOX</span>
+          <span class="brand-tag">BB-01</span>
         </a>
 
         <nav class="primary-nav" id="primaryNav" aria-label="Main navigation">
-          <button type="button" class="nav-link is-active" data-view="overview">Overview</button>
-          <button type="button" class="nav-link" data-view="timeline">Timeline</button>
-          <button type="button" class="nav-link" data-view="services">Services</button>
-          <button type="button" class="nav-link" data-view="changes">Changes</button>
-          <button type="button" class="nav-link" data-view="incidents">Incidents <span class="nav-badge" id="incidentNavBadge" hidden>0</span></button>
+          <span class="nav-section-label" aria-hidden="true">Recorder</span>
+          <button type="button" class="nav-link is-active" data-view="overview">
+            <svg class="nav-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M2.5 13.5 6.5 9.5 9.5 12 13.5 5.5 17.5 10.5"/><path d="M2.5 16.5h15"/></svg>
+            <span>Overview</span>
+          </button>
+          <button type="button" class="nav-link" data-view="timeline">
+            <svg class="nav-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 5h12M4 10h9M4 15h11"/></svg>
+            <span>Timeline</span>
+          </button>
+          <button type="button" class="nav-link" data-view="services">
+            <svg class="nav-icon" viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4" width="6" height="5" rx="1"/><rect x="11" y="4" width="6" height="5" rx="1"/><rect x="3" y="11" width="6" height="5" rx="1"/><rect x="11" y="11" width="6" height="5" rx="1"/></svg>
+            <span>Services</span>
+          </button>
+          <button type="button" class="nav-link" data-view="changes">
+            <svg class="nav-icon" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><path d="M10 6.5V10l2.5 1.8"/></svg>
+            <span>Changes</span>
+          </button>
+          <button type="button" class="nav-link" data-view="incidents">
+            <svg class="nav-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3.25 17 16H3L10 3.25Z"/><path d="M10 8v3.5M10 13.75h.01"/></svg>
+            <span>Incidents</span>
+            <span class="nav-badge" id="incidentNavBadge" hidden>0</span>
+          </button>
         </nav>
 
         <div class="top-actions">
-          <div class="export-wrap">
-            <button type="button" class="icon-button" id="exportButton" title="Export recorder data" aria-label="Export recorder data" aria-haspopup="menu" aria-expanded="false">
-              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3.25v9m0 0 3.25-3.25M10 12.25 6.75 9M4 13.75v2a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1v-2"/></svg>
-            </button>
-            <div class="export-menu" id="exportMenu" role="menu" aria-hidden="true">
-              <button type="button" role="menuitem" data-export="json">
-                <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 3.5c-1 0-1.5.5-1.5 1.5v1.5c0 .7-.4 1.2-1 1.5.6.3 1 .8 1 1.5V11c0 1 .5 1.5 1.5 1.5M10.5 3.5c1 0 1.5.5 1.5 1.5v1.5c0 .7.4 1.2 1 1.5-.6.3-1 .8-1 1.5V11c0 1-.5 1.5-1.5 1.5"/></svg>
-                <span>Download JSON</span>
-              </button>
-              <button type="button" role="menuitem" data-export="csv">
-                <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2.5" y="3" width="11" height="10" rx="1.5"/><path d="M2.5 6.5h11M6.5 6.5V13M10 6.5V13"/></svg>
-                <span>Download metrics CSV</span>
-              </button>
-              <button type="button" role="menuitem" data-export="markdown">
-                <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4.5h10M3 8h7M3 11.5h9"/></svg>
-                <span>Download Markdown</span>
-              </button>
-              <button type="button" role="menuitem" data-export="pdf">
-                <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6V2.75h7V6M4.5 11.5H3a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v3.5a1 1 0 0 1-1 1h-1.5"/><rect x="4.5" y="9.5" width="7" height="4" rx=".5"/></svg>
-                <span>Print / Save PDF</span>
-              </button>
-            </div>
-          </div>
-
-          <button type="button" class="icon-button" id="settingsButton" title="Settings" aria-label="Settings" aria-controls="settingsDrawer" aria-expanded="false">
-            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 6h7M14.5 6h2M3.5 14h3M10.5 14h6"/><circle cx="12.5" cy="6" r="2"/><circle cx="8.5" cy="14" r="2"/></svg>
-          </button>
-
           <button type="button" class="ask-button" id="askOpen" aria-controls="chatDrawer" aria-expanded="false">
-            <span>Ask<span class="ask-name"> Blackbox</span></span>
+            <span class="ask-label">Ask<span class="ask-name"> Blackbox</span></span>
             <kbd class="kbd-hint" aria-hidden="true">⌘K</kbd>
           </button>
+
+          <div class="utility-row">
+            <div class="export-wrap">
+              <button type="button" class="icon-button" id="exportButton" title="Export recorder data" aria-label="Export recorder data" aria-haspopup="menu" aria-expanded="false">
+                <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3.25v9m0 0 3.25-3.25M10 12.25 6.75 9M4 13.75v2a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1v-2"/></svg>
+                <span class="util-label">Export</span>
+              </button>
+              <div class="export-menu" id="exportMenu" role="menu" aria-hidden="true">
+                <button type="button" role="menuitem" data-export="json">
+                  <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 3.5c-1 0-1.5.5-1.5 1.5v1.5c0 .7-.4 1.2-1 1.5.6.3 1 .8 1 1.5V11c0 1 .5 1.5 1.5 1.5M10.5 3.5c1 0 1.5.5 1.5 1.5v1.5c0 .7.4 1.2 1 1.5-.6.3-1 .8-1 1.5V11c0 1-.5 1.5-1.5 1.5"/></svg>
+                  <span>Download JSON</span>
+                </button>
+                <button type="button" role="menuitem" data-export="csv">
+                  <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2.5" y="3" width="11" height="10" rx="1.5"/><path d="M2.5 6.5h11M6.5 6.5V13M10 6.5V13"/></svg>
+                  <span>Download metrics CSV</span>
+                </button>
+                <button type="button" role="menuitem" data-export="markdown">
+                  <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4.5h10M3 8h7M3 11.5h9"/></svg>
+                  <span>Download Markdown</span>
+                </button>
+                <button type="button" role="menuitem" data-export="pdf">
+                  <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6V2.75h7V6M4.5 11.5H3a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v3.5a1 1 0 0 1-1 1h-1.5"/><rect x="4.5" y="9.5" width="7" height="4" rx=".5"/></svg>
+                  <span>Print / Save PDF</span>
+                </button>
+              </div>
+            </div>
+
+            <button type="button" class="icon-button" id="settingsButton" title="Settings" aria-label="Settings" aria-controls="settingsDrawer" aria-expanded="false">
+              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 6h7M14.5 6h2M3.5 14h3M10.5 14h6"/><circle cx="12.5" cy="6" r="2"/><circle cx="8.5" cy="14" r="2"/></svg>
+              <span class="util-label">Settings</span>
+            </button>
+          </div>
 
           <button type="button" class="icon-button mobile-menu" id="mobileMenu" aria-label="Toggle navigation" aria-controls="primaryNav" aria-expanded="false">
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 6h13M3.5 10h13M3.5 14h13"/></svg>
@@ -82,14 +105,17 @@
     <main id="main" class="main-wrap">
       <section class="auth-notice" id="authNotice" hidden aria-labelledby="authTitle">
         <div class="auth-card">
-          <div class="auth-mark" aria-hidden="true">
-            <svg viewBox="0 0 32 32" fill="none">
-              <rect x="1.5" y="1.5" width="29" height="29" rx="7.5" fill="var(--brand-plate)" stroke="var(--brand-ring)" stroke-width="1.5"/>
-              <rect x="6.5" y="6.5" width="19" height="19" rx="4" stroke="var(--brand-inner)" stroke-width="1.25"/>
-              <circle cx="16" cy="16" r="4.25" fill="var(--status-danger)"/>
-            </svg>
+          <div class="auth-head">
+            <div class="auth-mark" aria-hidden="true">
+              <svg viewBox="0 0 32 32" fill="none">
+                <rect x="1.5" y="1.5" width="29" height="29" rx="7" fill="#150f23" stroke="#7553ff" stroke-width="2"/>
+                <rect x="6.5" y="6.5" width="19" height="19" rx="3.5" stroke="#d2fc31" stroke-opacity=".55" stroke-width="1.25"/>
+                <circle cx="16" cy="16" r="4.25" fill="#f04438"/>
+              </svg>
+            </div>
+            <span class="auth-badge">LOCAL AUTH</span>
           </div>
-          <h1 id="authTitle">Connect to Blackbox</h1>
+          <h1 id="authTitle">CONNECT TO BLACKBOX</h1>
           <p>Enter the recorder token from <code>BLACKBOX_TOKEN</code> in your server’s <code>.env</code> file.</p>
           <form id="tokenForm">
             <label class="sr-only" for="tokenInput">Recorder token</label>
@@ -124,7 +150,7 @@
         </div>
 
         <div class="metric-strip" aria-label="Current host metrics">
-          <div class="metric-card">
+          <div class="metric-card" data-tone="teal">
             <div class="metric-top">
               <span class="metric-label">CPU</span>
               <span class="metric-sub" id="cpuSub">Load —</span>
@@ -133,7 +159,7 @@
             <div class="meter-track" aria-hidden="true"><span class="meter-fill" id="cpuBar"></span></div>
           </div>
 
-          <div class="metric-card">
+          <div class="metric-card" data-tone="violet">
             <div class="metric-top">
               <span class="metric-label">Memory</span>
               <span class="metric-sub" id="memorySub">—</span>
@@ -142,7 +168,7 @@
             <div class="meter-track" aria-hidden="true"><span class="meter-fill is-memory" id="memoryBar"></span></div>
           </div>
 
-          <div class="metric-card">
+          <div class="metric-card" data-tone="amber">
             <div class="metric-top">
               <span class="metric-label">Disk</span>
               <span class="metric-sub" id="diskSub">—</span>
@@ -151,7 +177,7 @@
             <div class="meter-track" aria-hidden="true"><span class="meter-fill is-disk" id="diskBar"></span></div>
           </div>
 
-          <div class="metric-card">
+          <div class="metric-card" data-tone="lime">
             <div class="metric-top">
               <span class="metric-label">Containers</span>
               <span class="metric-sub" id="containerSub">—</span>

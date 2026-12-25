@@ -11,7 +11,6 @@
     cli: "export BLACKBOX_TOKEN=<your-token>\npython3 blackboxctl.py summary\npython3 blackboxctl.py incidents --limit 10\npython3 blackboxctl.py mcp",
   };
 
-  let activeScenario = "reboots";
   let activeSnippet = "install";
 
   const frame = document.getElementById("dashboardFrame");
@@ -22,9 +21,8 @@
   const exhibitTabs = [...document.querySelectorAll("[data-demo-switch]")];
 
   function selectScenario(name, scrollToExhibit = false) {
-    if (!SCENARIOS[name]) return;
-    activeScenario = name;
     const meta = SCENARIOS[name];
+    if (!meta) return;
     if (hostLabel) hostLabel.textContent = meta.label;
     if (liveDot) {
       liveDot.classList.toggle("is-down", meta.status === "down");
@@ -48,13 +46,10 @@
     });
 
     if (scrollToExhibit) {
-      const demo = document.getElementById("demo");
-      if (demo) {
-        demo.scrollIntoView({
-          behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
-          block: "start",
-        });
-      }
+      document.getElementById("demo")?.scrollIntoView({
+        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+        block: "start",
+      });
     }
   }
 
@@ -72,20 +67,20 @@
   const navToggle = document.getElementById("navToggle");
   const siteNav = document.getElementById("siteNav");
   if (navToggle && siteNav) {
+    const closeNav = () => {
+      siteNav.classList.remove("is-open");
+      navToggle.setAttribute("aria-expanded", "false");
+    };
     navToggle.addEventListener("click", () => {
       const open = siteNav.classList.toggle("is-open");
       navToggle.setAttribute("aria-expanded", String(open));
     });
     siteNav.addEventListener("click", (event) => {
-      if (event.target.closest("a")) {
-        siteNav.classList.remove("is-open");
-        navToggle.setAttribute("aria-expanded", "false");
-      }
+      if (event.target.closest("a")) closeNav();
     });
     document.addEventListener("keydown", (event) => {
       if (event.key === "Escape" && siteNav.classList.contains("is-open")) {
-        siteNav.classList.remove("is-open");
-        navToggle.setAttribute("aria-expanded", "false");
+        closeNav();
         navToggle.focus();
       }
     });
@@ -132,7 +127,7 @@
           sel?.removeAllRanges();
           sel?.addRange(range);
         }
-        if (copyStatus) copyStatus.textContent = "Commands selected. Press Ctrl+C or Cmd+C to copy.";
+        if (copyStatus) copyStatus.textContent = "Commands selected. Copy with your keyboard.";
       }
       window.clearTimeout(copyTimer);
       copyTimer = window.setTimeout(() => {

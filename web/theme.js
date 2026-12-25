@@ -17,7 +17,8 @@
   const prefersDark = window.matchMedia?.("(prefers-color-scheme: dark)")?.matches;
   const dark = mode === "dark" || (mode === "system" && prefersDark);
   document.documentElement.dataset.theme = mode;
+  document.documentElement.dataset.resolvedTheme = dark ? "dark" : "light";
   document.documentElement.style.colorScheme = dark ? "dark" : "light";
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.content = dark ? "#08090a" : "#fafafa";
+  if (meta) meta.content = dark ? "#0e0c15" : "#f4f4f0";
 })();

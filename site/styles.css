@@ -196,8 +196,6 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
 .code-key { color: #ff765d; }
 .copy-toast { display: block; min-height: 0; padding: 0 20px; color: #b3d5a1; font: 10px var(--mono); }
 .copy-toast:not(:empty) { padding-bottom: 12px; }
-.install-bottom { margin-top: 76px; border-top: 1px solid #54514b; padding: 15px 0 3px; display: flex; gap: 25px; align-items: center; justify-content: space-between; color: #aba69d; font: 9px var(--mono); text-transform: uppercase; letter-spacing: .08em; }
-.install-bottom a { color: #e8e3da; text-transform: none; letter-spacing: 0; font-size: 11px; }
 .site-footer { min-height: 91px; padding: 17px 3.05%; display: grid; grid-template-columns: auto 1fr auto auto; align-items: center; gap: 34px; background: var(--ink); color: #f2eee7; border-top: 1px solid #54514b; }
 .brand-footer { font-size: 24px; }
 .brand-footer .brand-mark { width: 29px; height: 23px; }
@@ -337,8 +335,6 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
   .install-copy > p { font-size: 14px; }
   .install-actions { margin-top: 20px; gap: 14px; }
   .code-card pre { padding: 15px 13px 17px; font-size: 8px; line-height: 1.8; }
-  .install-bottom { margin-top: 45px; display: grid; grid-template-columns: 1fr 1fr; gap: 11px; font-size: 8px; }
-  .install-bottom a { grid-column: 1 / -1; font-size: 10px; }
   .site-footer { padding: 20px; grid-template-columns: 1fr auto; gap: 17px 10px; }
   .brand-footer { font-size: 22px; }
   .site-footer > p { grid-column: 1 / -1; grid-row: 2; margin: 0; font-size: 13px; }

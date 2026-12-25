@@ -48,7 +48,7 @@
             <a class="ask-shortcut" href="#ask">Ask this recording <span aria-hidden="true">↗</span></a>
           </div>
           <div class="ui-content">
-            <div class="server-row"><div class="server-name"><span class="display-name">Loki</span><span class="live-divider"></span><span class="recording-status"><i></i>Recording</span></div><span class="range-chip">Last 24 hours <span aria-hidden="true">⌄</span></span></div>
+            <div class="server-row"><div class="server-name"><span class="display-name">Loki</span><span class="live-divider"></span><span class="recording-status"><i></i>Recording</span></div><a class="range-chip" href="/demo/?demo=reboots">Explore dashboard ↗</a></div>
             <div class="metric-strip" aria-label="System metrics"><div>CPU <strong data-metric="cpu">12%</strong></div><div>Memory <strong data-metric="memory">1.4 / 23 GB</strong></div><div>Disk <strong data-metric="disk">18 / 96 GB</strong></div><div>Containers <strong data-metric="containers">3 running</strong></div></div>
             <div class="chart-wrap">
               <div class="chart-y-axis"><span>100%</span><span>75%</span><span>50%</span><span>25%</span><span>0%</span></div>
@@ -80,13 +80,12 @@
 
       <section class="install-section section-pad" id="install">
         <div class="install-title"><div><p class="section-index">03 / Installation</p><h2>Run it<br /><em>on your host.</em></h2></div><p>Self-hosted on Linux with Docker Compose.</p></div>
-        <div class="install-grid"><div class="install-copy"><p>The installer starts Blackbox and stores recordings in a persistent local volume. Open the dashboard on your host when you need to review an incident.</p><div class="install-actions"><a class="button-light" href="https://github.com/rishavnandi/blackbox#readme" target="_blank" rel="noreferrer">Read installation guide <span aria-hidden="true">↗</span></a><a class="button-quiet" href="https://github.com/rishavnandi/blackbox" target="_blank" rel="noreferrer">View on GitHub ↗</a></div></div><div class="code-card"><div class="code-bar"><span><i></i><i></i><i></i></span><small>terminal</small><button type="button" id="copy-install">Copy <span aria-hidden="true">⧉</span></button></div><pre><code><span class="code-key">git clone</span> https://github.com/rishavnandi/blackbox.git
+        <div class="install-grid"><div class="install-copy"><p>Blackbox keeps 30 days of history in a local Docker volume by default. Set BLACKBOX_RETENTION_DAYS to change how long recordings stay on your host.</p><div class="install-actions"><a class="button-light" href="https://github.com/rishavnandi/blackbox#readme" target="_blank" rel="noreferrer">Read installation guide <span aria-hidden="true">↗</span></a></div></div><div class="code-card"><div class="code-bar"><span><i></i><i></i><i></i></span><small>terminal</small><button type="button" id="copy-install">Copy <span aria-hidden="true">⧉</span></button></div><pre><code><span class="code-key">git clone</span> https://github.com/rishavnandi/blackbox.git
 <span class="code-key">cd</span> blackbox
 <span class="code-key">./install.sh</span></code></pre><span class="copy-toast" id="copy-toast" aria-live="polite"></span></div></div>
-        <div class="install-bottom"><span>Linux / Docker / Local first</span><span>Recordings stay in a local volume.</span><a href="https://github.com/rishavnandi/blackbox" target="_blank" rel="noreferrer">github.com/rishavnandi/blackbox ↗</a></div>
       </section>
     </main>
-    <footer class="site-footer"><a class="brand brand-footer" href="#top"><span class="brand-mark" aria-hidden="true"><i></i><i></i></span><span>Blackbox</span></a><p>Linux incident recorder</p><div class="footer-links"><a href="https://github.com/rishavnandi/blackbox#readme" target="_blank" rel="noreferrer">Installation guide</a><a href="#top">Back to top ↑</a></div><span class="footer-version">BB—01 · 2026</span></footer>
+    <footer class="site-footer"><a class="brand brand-footer" href="#top"><span class="brand-mark" aria-hidden="true"><i></i><i></i></span><span>Blackbox</span></a><p>Linux incident recorder</p><div class="footer-links"><a href="#top">Back to top ↑</a></div><span class="footer-version">BB—01 · 2026</span></footer>
     <script src="/app.js" defer></script>
   </body>
 </html>

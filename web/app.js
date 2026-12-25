@@ -244,7 +244,7 @@
       state.containers = [];
       state.models = [];
       renderAll();
-      if (error.status !== 401 && error.status !== 403) showToast("Could not reach a Blackbox recorder");
+      if (state.authError) showToast("Check the recorder token"); else if (error.status !== 401 && error.status !== 403) showToast("Could not reach a Blackbox recorder");
     } finally {
       state.loading = false;
       if (state.refreshAgain) { state.refreshAgain = false; if (!document.hidden) loadLive(); }
@@ -436,7 +436,7 @@
     ] : [];
     const rows = entries.length ? entries : fallback;
     $("#sequenceSection h2").textContent = state.demo === "reboots" || (!state.demo && rows.some(item => /reboot|boot/i.test(item.message || ""))) ? "Boot sequence" : "Latest journal";
-    $("#sequenceList").innerHTML = rows.length ? rows.map(item => `<div class="sequence-row" data-evidence="${esc(item.id || slug(item.message))}"><time class="sequence-time">${esc(when(item.timestamp))}</time><span class="sequence-source">${esc(item.unit || item.source || "systemd")}</span><span class="sequence-message">${esc(item.message || item.description || "Recorded event")}</span><button class="evidence-link">View evidence ↗</button></div>`).join("") : `<p class="empty-state">No journal entries recorded in this range.</p>`;
+    $("#sequenceList").innerHTML = rows.length ? rows.map(item => `<div class="sequence-row" data-evidence="journal:${esc(item.id || slug(item.message))}"><time class="sequence-time">${esc(when(item.timestamp))}</time><span class="sequence-source">${esc(item.unit || item.source || "systemd")}</span><span class="sequence-message">${esc(item.message || item.description || "Recorded event")}</span><button class="evidence-link">View evidence ↗</button></div>`).join("") : `<p class="empty-state">No journal entries recorded in this range.</p>`;
   }
   function containerServices() {
     const sameService = (left, right) => slug(left) === slug(right) || slug(left).includes(slug(right)) || slug(right).includes(slug(left));
@@ -468,13 +468,13 @@
     const filter = state.filter;
     const rows = state.changes.filter(item => filter === "all" || String(item.category || item.source || "").toLowerCase().includes(filter));
     if (!rows.length) { $("#changeList").innerHTML = `<p class="empty-state">No ${filter === "all" ? "recorded" : esc(filter)} changes in this range.</p>`; return; }
-    $("#changeList").innerHTML = rows.slice().sort((a, b) => new Date(b.created_at || b.timestamp) - new Date(a.created_at || a.timestamp)).map(item => `<article class="change-card" data-evidence="${esc(item.id || slug(item.title))}"><time>${esc(when(item.created_at || item.timestamp, { date: true }))}</time><div><h3>${esc(item.title || item.category || "Recorded change")}</h3><p>${esc(item.description || "No description recorded.")}</p></div><span class="tag">${esc(item.category || item.source || "system")}</span><button class="evidence-link">View evidence ↗</button></article>`).join("");
+    $("#changeList").innerHTML = rows.slice().sort((a, b) => new Date(b.created_at || b.timestamp) - new Date(a.created_at || a.timestamp)).map(item => `<article class="change-card" data-evidence="change:${esc(item.id || slug(item.title))}"><time>${esc(when(item.created_at || item.timestamp, { date: true }))}</time><div><h3>${esc(item.title || item.category || "Recorded change")}</h3><p>${esc(item.description || "No description recorded.")}</p></div><span class="tag">${esc(item.category || item.source || "system")}</span><button class="evidence-link">View evidence ↗</button></article>`).join("");
   }
   function renderIncidents() {
     const open = state.incidents.filter(item => item.status === "open").length;
     $("#incidentCount").textContent = open ? `${open} open incident${open === 1 ? "" : "s"}` : "All clear";
     if (!state.incidents.length) { $("#incidentList").innerHTML = `<p class="empty-state">No incidents recorded for this host.</p>`; return; }
-    $("#incidentList").innerHTML = state.incidents.slice().sort((a, b) => new Date(b.started_at) - new Date(a.started_at)).map(item => `<article class="incident-card ${item.status === "resolved" ? "resolved" : ""}" data-evidence="${esc(item.id || slug(item.title))}"><span class="incident-symbol">${item.status === "resolved" ? "✓" : "!"}</span><div><h3>${esc(item.title || "Incident")}</h3><p>${esc(item.description || "No incident detail recorded.")}</p><div class="incident-detail"><span>${esc(item.status || "open")}</span><span>Started ${esc(when(item.started_at, { date: true }))}</span><span>${esc(item.source || item.severity || "recorder")}</span></div></div><button class="evidence-link">Replay ↗</button></article>`).join("");
+    $("#incidentList").innerHTML = state.incidents.slice().sort((a, b) => new Date(b.started_at) - new Date(a.started_at)).map(item => `<article class="incident-card ${item.status === "resolved" ? "resolved" : ""}" data-evidence="incident:${esc(item.id || slug(item.title))}"><span class="incident-symbol">${item.status === "resolved" ? "✓" : "!"}</span><div><h3>${esc(item.title || "Incident")}</h3><p>${esc(item.description || "No incident detail recorded.")}</p><div class="incident-detail"><span>${esc(item.status || "open")}</span><span>Started ${esc(when(item.started_at, { date: true }))}</span><span>${esc(item.source || item.severity || "recorder")}</span></div></div><button class="evidence-link">Replay ↗</button></article>`).join("");
   }
   function renderTimeline() {
     const events = allEvents();
@@ -492,7 +492,7 @@
       if (!grouped.has(key)) grouped.set(key, []);
       grouped.get(key).push(item);
     });
-    $("#timelineBoard").innerHTML = [...grouped.entries()].map(([label, group]) => `<div class="timeline-day"><div class="timeline-day-label">${esc(label.toUpperCase())}</div><div class="timeline-events">${group.map(item => `<div class="timeline-event ${item.kind === "incident" ? "is-incident" : ""}" data-evidence="${esc(item.id || slug(item.title))}"><time>${esc(when(item.time || eventTime(item)))}</time><strong>${esc(item.title || item.unit || "Recorded event")}</strong><p>${esc(item.description || "")}</p></div>`).join("")}</div></div>`).join("");
+    $("#timelineBoard").innerHTML = [...grouped.entries()].map(([label, group]) => `<div class="timeline-day"><div class="timeline-day-label">${esc(label.toUpperCase())}</div><div class="timeline-events">${group.map(item => `<div class="timeline-event ${item.kind === "incident" ? "is-incident" : ""}" data-evidence="${item.kind}:${esc(item.id || slug(item.title))}"><time>${esc(when(item.time || eventTime(item)))}</time><strong>${esc(item.title || item.unit || "Recorded event")}</strong><p>${esc(item.description || "")}</p></div>`).join("")}</div></div>`).join("");
   }
   function renderModels() {
     const options = state.models.length ? state.models : [{ id: "default", name: "Default model" }];
@@ -509,13 +509,14 @@
     $$(".nav-link").forEach(button => button.classList.toggle("is-active", button.dataset.view === state.view));
   }
   function navigate(view) {
+    if (!state.preview && !state.token) { setAuthNotice(true); return; }
     state.view = view;
     renderAll();
     $(".primary-nav").classList.remove("open");
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
   function evidenceFor(id) {
-    return allEvents().find(item => String(item.id || slug(item.title)) === String(id)) || state.changes.find(item => String(item.id) === String(id)) || state.journal.find(item => String(item.id) === String(id)) || state.incidents.find(item => String(item.id) === String(id));
+    return allEvents().find(item => item.kind + ":" + (item.id || slug(item.title)) === id);
   }
   function openEvidence(id) {
     const item = evidenceFor(id) || state.selectedEvent || {};
@@ -587,8 +588,8 @@
     $("#darkToggle").addEventListener("change", event => { document.body.classList.toggle("dark", event.target.checked); localStorage.setItem("blackbox_dark", event.target.checked ? "1" : "0"); requestAnimationFrame(drawChart); });
     $("#editToken").addEventListener("click", () => { if (state.preview) return; $("#tokenEditor").hidden = !$("#tokenEditor").hidden; $("#settingsToken").value = state.token; $("#settingsToken").focus(); });
     $("#saveToken").addEventListener("click", async () => { if (!setToken($("#settingsToken").value)) return; closeDrawers(); await loadLive(); });
-    $("#clearToken").addEventListener("click", () => { $("#settingsToken").value = ""; setToken(""); });
-    $("#tokenForm").addEventListener("submit", async event => { event.preventDefault(); if (!setToken($("#tokenInput").value)) return; $("#tokenInput").value = ""; await loadLive(); });
+    $("#clearToken").addEventListener("click", () => { $("#settingsToken").value = ""; setToken(""); location.reload(); });
+    $("#tokenForm").addEventListener("submit", async event => { event.preventDefault(); if (!setToken($("#tokenInput").value)) return; $("#onboarding").hidden = true; $("#tokenInput").value = ""; await loadLive(); });
     $("#exportButton").addEventListener("click", () => { const menu = $("#exportMenu"); menu.hidden = !menu.hidden; $("#exportButton").setAttribute("aria-expanded", String(!menu.hidden)); });
     $("#exportMenu").addEventListener("click", event => { const button = event.target.closest("button[data-export]"); if (!button) return; $("#exportMenu").hidden = true; $("#exportButton").setAttribute("aria-expanded", "false"); exportData(button.dataset.export); });
     document.addEventListener("click", event => { if (!event.target.closest(".export-wrap")) { $("#exportMenu").hidden = true; $("#exportButton").setAttribute("aria-expanded", "false"); } });
@@ -608,8 +609,7 @@
   $("#rangeSelect").value = state.range;
   setupChartInteraction();
   if (state.demo) applyFixture(state.demo); else {
-    if (!state.token) setAuthNotice(true);
-    loadLive();
-    window.setInterval(() => { if (!document.hidden && !state.preview) loadLive(); }, 10000);
+    if (!state.token) { setAuthNotice(true); $("#view-overview").classList.remove("is-visible"); } else loadLive();
+    window.setInterval(() => { if (!document.hidden && !state.preview && state.token) loadLive(); }, 10000);
   }
 })();

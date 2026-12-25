@@ -4,6 +4,7 @@ site/.env*
 site/.vercel/
 site/demo/
 public/
+docs/
 *.go
 cmd/
 *.py

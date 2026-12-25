@@ -515,27 +515,26 @@ button, [role="tab"] { user-select: none; -webkit-user-select: none; }
   flex: 1;
   display: grid;
   place-items: center;
-  padding: 18px 20px;
-  background:
-    radial-gradient(circle at 50% 48%, rgba(117, 83, 255, 0.18), rgba(0, 0, 0, 0.92) 66%, #000000 100%);
+  padding: 14px 18px;
+  background: #000000;
 }
 .hardware-glow {
   position: absolute;
-  width: 60%;
+  width: 68%;
   aspect-ratio: 1;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(249, 117, 131, 0.2), rgba(117, 83, 255, 0.16) 52%, transparent 74%);
-  filter: blur(26px);
+  background: radial-gradient(circle, rgba(117, 83, 255, 0.24), rgba(249, 117, 131, 0.1) 54%, transparent 74%);
+  filter: blur(28px);
   pointer-events: none;
 }
 .hardware-image {
   position: relative;
   z-index: 1;
   display: block;
-  width: min(100%, 268px);
+  width: min(100%, 296px);
   height: auto;
   object-fit: contain;
-  filter: drop-shadow(0 22px 30px rgba(0, 0, 0, 0.85));
+  mix-blend-mode: lighten;
 }
 
 .hardware-specs {

@@ -1,0 +1,16 @@
+# Optional offline inference after initial model download.
+services:
+  ai:
+    environment:
+      BLACKBOX_LOCAL_URL: http://ollama:11434/v1
+      BLACKBOX_LOCAL_MODEL: qwen2.5:1.5b
+      MODEL_KEY: ""
+  ollama:
+    image: ollama/ollama:latest
+    restart: unless-stopped
+    profiles: [chat]
+    cpus: 2
+    mem_limit: 4g
+    volumes: [models:/root/.ollama]
+volumes:
+  models:

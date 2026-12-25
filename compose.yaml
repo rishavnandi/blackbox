@@ -1,0 +1,58 @@
+name: blackbox
+x-base: &base
+  image: ${BLACKBOX_IMAGE:-ghcr.io/rishavnandi/blackbox:latest}
+  restart: unless-stopped
+  read_only: true
+  security_opt: [no-new-privileges:true]
+  tmpfs: [/tmp:mode=1777,size=128m]
+  cap_drop: [ALL]
+  logging:
+    options: {max-size: "10m", max-file: "3"}
+services:
+  gate:
+    <<: *base
+    network_mode: none
+    command: ["gate"]
+    user: "0:0"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - filtered:/run/gate
+  recorder:
+    <<: *base
+    depends_on: [gate]
+    network_mode: host
+    group_add: ["${JOURNAL_GID:-999}"]
+    environment:
+      BLACKBOX_HOST: ${BLACKBOX_HOST:-}
+      BLACKBOX_TOKEN: ${BLACKBOX_TOKEN:?Generate a token in .env first}
+      BLACKBOX_LISTEN: 127.0.0.1:7310
+      BLACKBOX_PROBES: ${BLACKBOX_PROBES:-}
+      BLACKBOX_AI_URL: http://127.0.0.1:17311
+      BLACKBOX_RETENTION_DAYS: ${BLACKBOX_RETENTION_DAYS:-30}
+      BLACKBOX_SAMPLE_INTERVAL: ${BLACKBOX_SAMPLE_INTERVAL:-10s}
+    volumes:
+      - data:/data
+      - filtered:/var/run:ro
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /etc/os-release:/host/root/etc/os-release:ro
+      - /etc/machine-id:/host/root/etc/machine-id:ro
+      - /etc/hostname:/host/root/etc/hostname:ro
+      - /var/log/journal:/host/root/var/log/journal:ro
+      - /var/log/apt:/host/root/var/log/apt:ro
+      - /var/log/dpkg.log:/host/root/var/log/dpkg.log:ro
+  ai:
+    <<: *base
+    profiles: ["chat"]
+    command: ["python", "worker.py"]
+    ports: ["127.0.0.1:17311:8080"]
+    environment:
+      HOME: /tmp
+      BLACKBOX_LOCAL_URL: ${BLACKBOX_LOCAL_URL:-}
+      BLACKBOX_LOCAL_MODEL: ${BLACKBOX_LOCAL_MODEL:-}
+      MODEL_KEY: ${MODEL_KEY:-}
+    mem_limit: 1g
+    pids_limit: 128
+volumes:
+  data:
+  filtered:

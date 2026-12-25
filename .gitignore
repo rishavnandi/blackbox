@@ -5,3 +5,4 @@
 *.db*
 blackbox
 site/demo/
+.blackbox-notify*

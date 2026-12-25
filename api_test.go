@@ -50,3 +50,19 @@ func TestRecordingAPI(t *testing.T) {
 		}
 	}
 }
+func TestProbeRecovery(t *testing.T) {
+	s, e := openStore(t.TempDir())
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer s.close()
+	for _, status := range []string{"up", "down", "down", "up"} {
+		if e := s.trackProbe(context.Background(), Probe{ID: "p", HostID: "h", Status: status, CheckedAt: time.Now().Format(time.RFC3339Nano)}); e != nil {
+			t.Fatal(e)
+		}
+	}
+	var n int
+	if e := s.db.QueryRow("SELECT count(*) FROM incidents WHERE status='resolved'").Scan(&n); e != nil || n != 1 {
+		t.Fatal(n, e)
+	}
+}

@@ -20,7 +20,7 @@ The installer pulls `ghcr.io/rishavnandi/blackbox:latest`, falling back to a loc
 
 - Linux CPU, memory, disk, load and network samples, plus Docker inventory and lifecycle events.
 - Journal and boot evidence when persistent systemd journals are available. The recorder cannot observe outages while the host or Docker is offline. A running container alone does not prove the app is reachable.
-- Optional independent probes. Set `BLACKBOX_PROBES=web=http://127.0.0.1:8000/health,db=tcp://127.0.0.1:5432` in .env and recreate the recorder.
+- Optional independent probes. Set `BLACKBOX_PROBES=web=http://127.0.0.1:8000/health,db=tcp://127.0.0.1:5432,dns=dns://example.org,tls=tls://example.org:443` in .env and recreate the recorder.
 - Optional change tracking. Add a read-only mount in compose.override.yaml under services.recorder.volumes such as `/opt/myapp/config:/watch:ro`. Use a dedicated configuration directory without credentials. Blackbox compares hashes of configuration files up to 1 MiB once per minute and tracks total directory size. It skips symlinks and limits the scan to 10,000 entries.
 - Set `BLACKBOX_SAMPLE_INTERVAL=10s` and `BLACKBOX_RETENTION_DAYS=30` to adjust sampling and history. Retention applies to metrics, journal and changes. It does not cap disk usage.
 
@@ -47,3 +47,15 @@ Run `python3 blackboxctl.py notify` separately for incident notifications. Set W
 ## Development
 
 Run `go test ./...` and `docker build -t blackbox:local .`. The dashboard is served from web/. For the public site, copy web/ into site/demo/ and serve site/ from the root of a static server. Never copy .env or a database to site/.
+
+### Private local chat
+
+For local inference, set both `COMPOSE_PROFILES=chat` and `COMPOSE_FILE=compose.yaml:compose.local.yaml` in .env. Run `docker compose up -d` followed by `docker compose exec ollama ollama pull qwen2.5:1.5b`. The optional Ollama container is limited to two CPU cores and 4 GiB of memory. It adds a large image and a model download. Questions stay on your own Docker network in this mode. Verify model responses against the recorded evidence.
+
+### Publishing the demo
+
+Run `sh build_site.sh` and serve public/ from the root. Vercel uses this same build. The static site has no live recorder credentials or database connection.
+
+### Remote hosts
+
+For a trusted fleet, set BLACKBOX_RECEIVE_KEY on a central recorder to a dedicated random 32-byte hex value. On each agent set BLACKBOX_REPORT_KEY to that value, BLACKBOX_HOST to a unique name and BLACKBOX_RECEIVER to the HTTPS origin of the central recorder. Recreate the services after editing .env. The reporting key allows writing remote observations, without access to the dashboard. Each agent sends its latest host summary and metrics every 30 seconds. Hosts show as down after two minutes of missing reports. The original recorder retains detailed events. This version does not buffer unsent remote reports.

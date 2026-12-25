@@ -17,6 +17,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -25,15 +26,15 @@ import (
 )
 
 type Collector struct {
-	cfg       Config
-	store     *Store
-	hostID    string
-	hostname  string
-	docker    *http.Client
+	cfg          Config
+	store        *Store
+	hostID       string
+	hostname     string
+	docker       *http.Client
 	dockerStream *http.Client
-	cpuMu     sync.Mutex
-	lastTotal uint64
-	lastIdle  uint64
+	cpuMu        sync.Mutex
+	lastTotal    uint64
+	lastIdle     uint64
 }
 
 func NewCollector(cfg Config, store *Store) *Collector {
@@ -64,6 +65,7 @@ func (c *Collector) LocalHostID() string { return c.hostID }
 
 func (c *Collector) Run(ctx context.Context) {
 	go c.runDockerEvents(ctx)
+	go c.runPackageLogs(ctx)
 	ticker := time.NewTicker(c.cfg.SampleEvery)
 	defer ticker.Stop()
 	go c.runJournal(ctx)
@@ -80,7 +82,9 @@ func (c *Collector) Run(ctx context.Context) {
 func (c *Collector) sample(ctx context.Context) {
 	now := time.Now().UTC()
 	metric := c.readMetric(now)
-	containers, dockerOK := c.readContainers(ctx, now)
+	dockerOK := c.dockerPing(ctx)
+	containers, listOK := c.readContainers(ctx, now)
+	dockerOK = dockerOK && listOK
 	metric.ContainerCount = runningContainerCount(containers)
 	for _, ctr := range containers {
 		if err := c.store.saveContainer(ctx, ctr); err != nil {
@@ -89,6 +93,7 @@ func (c *Collector) sample(ctx context.Context) {
 	}
 	if dockerOK {
 		c.removeMissingContainers(ctx, containers)
+		c.store.reconcileReplacements(ctx, c.hostID, now)
 	}
 	host := c.makeHost(metric, now)
 	host.ContainerCount = runningContainerCount(containers)
@@ -100,6 +105,7 @@ func (c *Collector) sample(ctx context.Context) {
 	}
 	c.evaluateAlerts(ctx, host, metric)
 	c.runProbes(ctx, dockerOK, now)
+	c.resolveQuietRestartLoops(ctx, now)
 }
 
 func (c *Collector) readMetric(now time.Time) Metric {
@@ -380,6 +386,21 @@ func (c *Collector) dockerRequest(ctx context.Context, method, path string) (*ht
 	return client.Do(request)
 }
 
+func (c *Collector) dockerPing(ctx context.Context) bool {
+	requestCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	response, err := c.dockerRequest(requestCtx, http.MethodGet, "/_ping")
+	if err != nil {
+		return false
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		return false
+	}
+	data, err := io.ReadAll(io.LimitReader(response.Body, 64))
+	return err == nil && strings.EqualFold(strings.TrimSpace(string(data)), "OK")
+}
+
 func (c *Collector) readContainers(ctx context.Context, now time.Time) ([]Container, bool) {
 	requestCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
@@ -426,14 +447,18 @@ func (c *Collector) readContainers(ctx context.Context, now time.Time) ([]Contai
 }
 
 func firstString(values []string) string {
-	if len(values) == 0 { return "" }
+	if len(values) == 0 {
+		return ""
+	}
 	return values[0]
 }
 
 func runningContainerCount(containers []Container) int {
 	count := 0
 	for _, container := range containers {
-		if container.State == "running" { count++ }
+		if container.State == "running" {
+			count++
+		}
 	}
 	return count
 }
@@ -464,8 +489,10 @@ func (c *Collector) enrichContainer(ctx context.Context, container *Container) {
 	}
 	for _, item := range stats.BlkioStats.IoServiceBytesRecursive {
 		switch strings.ToLower(item.Op) {
-		case "read": container.BlockReadBytes += int64(item.Value)
-		case "write": container.BlockWriteBytes += int64(item.Value)
+		case "read":
+			container.BlockReadBytes += int64(item.Value)
+		case "write":
+			container.BlockWriteBytes += int64(item.Value)
 		}
 	}
 }
@@ -473,23 +500,33 @@ func (c *Collector) enrichContainer(ctx context.Context, container *Container) {
 type dockerStats struct {
 	CPUStats struct {
 		CPUUsage struct {
-			TotalUsage uint64 `json:"total_usage"`
+			TotalUsage  uint64   `json:"total_usage"`
 			PercpuUsage []uint64 `json:"percpu_usage"`
 		} `json:"cpu_usage"`
 		SystemCPUUsage uint64 `json:"system_cpu_usage"`
 		OnlineCPUs     uint32 `json:"online_cpus"`
 	} `json:"cpu_stats"`
 	PreCPUStats struct {
-		CPUUsage struct { TotalUsage uint64 `json:"total_usage"` } `json:"cpu_usage"`
+		CPUUsage struct {
+			TotalUsage uint64 `json:"total_usage"`
+		} `json:"cpu_usage"`
 		SystemCPUUsage uint64 `json:"system_cpu_usage"`
 	} `json:"precpu_stats"`
 	MemoryStats struct {
-		Usage uint64 `json:"usage"`
-		Limit uint64 `json:"limit"`
+		Usage uint64            `json:"usage"`
+		Limit uint64            `json:"limit"`
 		Stats map[string]uint64 `json:"stats"`
 	} `json:"memory_stats"`
-	Networks map[string]struct { RxBytes uint64 `json:"rx_bytes"`; TxBytes uint64 `json:"tx_bytes"` } `json:"networks"`
-	BlkioStats struct { IoServiceBytesRecursive []struct { Op string `json:"op"`; Value uint64 `json:"value"` } `json:"io_service_bytes_recursive"` } `json:"blkio_stats"`
+	Networks map[string]struct {
+		RxBytes uint64 `json:"rx_bytes"`
+		TxBytes uint64 `json:"tx_bytes"`
+	} `json:"networks"`
+	BlkioStats struct {
+		IoServiceBytesRecursive []struct {
+			Op    string `json:"op"`
+			Value uint64 `json:"value"`
+		} `json:"io_service_bytes_recursive"`
+	} `json:"blkio_stats"`
 }
 
 func dockerCPUPercent(stats dockerStats) float64 {
@@ -499,21 +536,31 @@ func dockerCPUPercent(stats dockerStats) float64 {
 		return 0
 	}
 	cpus := stats.CPUStats.OnlineCPUs
-	if cpus == 0 { cpus = uint32(len(stats.CPUStats.CPUUsage.PercpuUsage)) }
-	if cpus == 0 { cpus = 1 }
+	if cpus == 0 {
+		cpus = uint32(len(stats.CPUStats.CPUUsage.PercpuUsage))
+	}
+	if cpus == 0 {
+		cpus = 1
+	}
 	return (float64(cpuDelta) / float64(systemDelta)) * float64(cpus) * 100
 }
 
 func (c *Collector) removeMissingContainers(ctx context.Context, containers []Container) {
 	seen := make(map[string]struct{}, len(containers))
-	for _, item := range containers { seen[item.ID] = struct{}{} }
+	for _, item := range containers {
+		seen[item.ID] = struct{}{}
+	}
 	rows, err := c.store.db.QueryContext(ctx, `SELECT id FROM containers WHERE host_id=?`, c.hostID)
-	if err != nil { return }
+	if err != nil {
+		return
+	}
 	var stale []string
 	for rows.Next() {
 		var id string
 		if rows.Scan(&id) == nil {
-			if _, ok := seen[id]; !ok { stale = append(stale, id) }
+			if _, ok := seen[id]; !ok {
+				stale = append(stale, id)
+			}
 		}
 	}
 	rows.Close()
@@ -523,13 +570,13 @@ func (c *Collector) removeMissingContainers(ctx context.Context, containers []Co
 }
 
 type dockerEvent struct {
-	Type   string `json:"Type"`
-	Action string `json:"Action"`
-	Status string `json:"status"`
-	Time   int64  `json:"time"`
-	TimeNano int64 `json:"timeNano"`
-	Actor struct {
-		ID string `json:"ID"`
+	Type     string `json:"Type"`
+	Action   string `json:"Action"`
+	Status   string `json:"status"`
+	Time     int64  `json:"time"`
+	TimeNano int64  `json:"timeNano"`
+	Actor    struct {
+		ID         string            `json:"ID"`
 		Attributes map[string]string `json:"Attributes"`
 	} `json:"Actor"`
 }
@@ -558,7 +605,9 @@ func (c *Collector) runDockerEvents(ctx context.Context) {
 				break
 			}
 			c.handleDockerEvent(ctx, event)
-			if event.Time > 0 && event.Time > since { since = event.Time }
+			if event.Time > 0 && event.Time > since {
+				since = event.Time
+			}
 		}
 		response.Body.Close()
 		cancel()
@@ -569,7 +618,10 @@ func (c *Collector) runDockerEvents(ctx context.Context) {
 func sleepContext(ctx context.Context, delay time.Duration) {
 	timer := time.NewTimer(delay)
 	defer timer.Stop()
-	select { case <-ctx.Done(): case <-timer.C: }
+	select {
+	case <-ctx.Done():
+	case <-timer.C:
+	}
 }
 
 func (c *Collector) handleDockerEvent(ctx context.Context, event dockerEvent) {
@@ -577,7 +629,14 @@ func (c *Collector) handleDockerEvent(ctx context.Context, event dockerEvent) {
 		return
 	}
 	action := event.Action
-	if action == "" { action = event.Status }
+	if action == "" {
+		action = event.Status
+	}
+	// Docker event strings can include a command after a colon for exec events.
+	// Drop that suffix before it can be recorded in changes or event keys.
+	if action == "exec_start" || action == "exec_create" || strings.HasPrefix(action, "exec_start:") || strings.HasPrefix(action, "exec_create:") {
+		action, _, _ = strings.Cut(action, ":")
+	}
 	name := strings.TrimPrefix(event.Actor.Attributes["name"], "/")
 	image := event.Actor.Attributes["image"]
 	created := time.Now().UTC()
@@ -587,83 +646,332 @@ func (c *Collector) handleDockerEvent(ctx context.Context, event dockerEvent) {
 		created = time.Unix(event.Time, 0).UTC()
 	}
 	eventTime := event.TimeNano
-	if eventTime <= 0 && event.Time > 0 { eventTime = event.Time * int64(time.Second) }
+	if eventTime <= 0 && event.Time > 0 {
+		eventTime = event.Time * int64(time.Second)
+	}
 	key := fmt.Sprintf("%s:%s:%d", event.Actor.ID, action, eventTime)
 	inserted, err := c.store.markDockerEvent(ctx, key, created)
-	if err != nil || !inserted { return }
+	if err != nil || !inserted {
+		return
+	}
 	metadata, _ := json.Marshal(map[string]any{"container_id": event.Actor.ID, "name": name, "image": image, "action": action})
 	_ = c.store.saveChange(ctx, Change{HostID: c.hostID, CreatedAt: created.Format(time.RFC3339Nano), Category: "container",
 		Title: fmt.Sprintf("Container %s%s", action, namedSuffix(name)), Description: event.Actor.ID, Severity: "info", Source: "docker:event", Metadata: metadata})
+	if action == "oom" {
+		_ = c.store.openIncident(ctx, c.hostID, "critical", fmt.Sprintf("Container out of memory: %s", valueOr(name, event.Actor.ID[:min(len(event.Actor.ID), 12)])),
+			"Docker reported an out-of-memory event.", "container-oom:"+event.Actor.ID, created)
+	}
 	if action == "die" {
 		exitCode := event.Actor.Attributes["exitCode"]
 		if exitCode != "" && exitCode != "0" {
 			_ = c.store.openIncident(ctx, c.hostID, "warning", fmt.Sprintf("Container exited: %s", valueOr(name, event.Actor.ID[:min(len(event.Actor.ID), 12)])),
 				"Container process exited with code "+exitCode, "container-exit:"+event.Actor.ID, created)
+			if err := c.store.saveContainerCrash(ctx, c.hostID, event.Actor.ID, created); err == nil {
+				count, countErr := c.store.recentContainerCrashes(ctx, c.hostID, event.Actor.ID, created.Add(-5*time.Minute))
+				if countErr == nil && count >= 3 {
+					_ = c.store.openIncident(ctx, c.hostID, "critical", fmt.Sprintf("Container restart loop: %s", valueOr(name, event.Actor.ID[:min(len(event.Actor.ID), 12)])),
+						fmt.Sprintf("Container exited %d times in five minutes.", count), "container-restart-loop:"+event.Actor.ID, created)
+				}
+			}
 		}
 	}
 	if action == "start" {
 		_ = c.store.closeIncident(ctx, c.hostID, "container-exit:"+event.Actor.ID, created)
+		_ = c.store.closeIncident(ctx, c.hostID, "container-oom:"+event.Actor.ID, created)
 	}
 	if action == "destroy" {
 		_, _ = c.store.db.ExecContext(ctx, `DELETE FROM containers WHERE id=?`, event.Actor.ID)
 		return
 	}
-	_, _ = c.store.db.ExecContext(ctx, `UPDATE containers SET state=?,status=?,updated_at=? WHERE id=?`, action, action, created.Format(time.RFC3339Nano), event.Actor.ID)
+	state := ""
+	switch action {
+	case "create":
+		state = "created"
+	case "start", "restart":
+		state = "running"
+	case "die", "stop":
+		state = "exited"
+	case "pause":
+		state = "paused"
+	case "unpause":
+		state = "running"
+	}
+	if state != "" {
+		_, _ = c.store.db.ExecContext(ctx, `UPDATE containers SET state=?,status=?,updated_at=? WHERE id=?`, state, action, created.Format(time.RFC3339Nano), event.Actor.ID)
+	} else if strings.HasPrefix(action, "health_status") {
+		_, _ = c.store.db.ExecContext(ctx, `UPDATE containers SET status=?,updated_at=? WHERE id=?`, strings.TrimSpace(strings.TrimPrefix(action, "health_status")), created.Format(time.RFC3339Nano), event.Actor.ID)
+	}
+}
+
+func (c *Collector) resolveQuietRestartLoops(ctx context.Context, now time.Time) {
+	_, _ = c.store.db.ExecContext(ctx, `DELETE FROM container_crashes WHERE event_at < ?`, now.Add(-24*time.Hour).Format(time.RFC3339Nano))
+	rows, err := c.store.db.QueryContext(ctx, `SELECT host_id,substr(source,24),source FROM incidents WHERE status='open' AND source LIKE 'container-restart-loop:%'`)
+	if err != nil {
+		return
+	}
+	type incidentKey struct{ host, container, source string }
+	var pending []incidentKey
+	for rows.Next() {
+		var item incidentKey
+		if rows.Scan(&item.host, &item.container, &item.source) == nil {
+			pending = append(pending, item)
+		}
+	}
+	rows.Close()
+	for _, item := range pending {
+		var latest string
+		err := c.store.db.QueryRowContext(ctx, `SELECT coalesce(max(event_at),'') FROM container_crashes WHERE host_id=? AND container_id=?`, item.host, item.container).Scan(&latest)
+		if err != nil || latest == "" {
+			continue
+		}
+		stamp, err := time.Parse(time.RFC3339Nano, latest)
+		if err == nil && now.Sub(stamp) >= 10*time.Minute {
+			_ = c.store.closeIncident(ctx, item.host, item.source, now)
+		}
+	}
 }
 
 func namedSuffix(name string) string {
-	if name == "" { return "" }
+	if name == "" {
+		return ""
+	}
 	return " " + name
 }
 
 func valueOr(value, fallback string) string {
-	if value != "" { return value }
+	if value != "" {
+		return value
+	}
 	return fallback
 }
 
 func (c *Collector) runJournal(ctx context.Context) {
 	interval := c.cfg.SampleEvery * 3
-	if interval < 15*time.Second { interval = 15*time.Second }
+	if interval < 15*time.Second {
+		interval = 15 * time.Second
+	}
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	for {
 		c.collectJournal(ctx)
 		select {
-		case <-ctx.Done(): return
+		case <-ctx.Done():
+			return
 		case <-ticker.C:
 		}
 	}
 }
 
 func (c *Collector) collectJournal(ctx context.Context) {
-	if !isDir(c.cfg.JournalDir) { return }
+	if !isDir(c.cfg.JournalDir) {
+		return
+	}
 	commandCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	output, err := exec.CommandContext(commandCtx, "journalctl", "--directory="+c.cfg.JournalDir, "-o", "json", "-n", "100", "--no-pager").Output()
-	if err != nil { return }
+	if err != nil {
+		return
+	}
 	for _, line := range strings.Split(string(output), "\n") {
-		if strings.TrimSpace(line) == "" { continue }
+		if strings.TrimSpace(line) == "" {
+			continue
+		}
 		var raw map[string]json.RawMessage
-		if json.Unmarshal([]byte(line), &raw) != nil { continue }
+		if json.Unmarshal([]byte(line), &raw) != nil {
+			continue
+		}
 		message := jsonString(raw["MESSAGE"])
-		if message == "" { continue }
+		if message == "" {
+			continue
+		}
 		timestamp := time.Now().UTC()
 		if micros, err := strconv.ParseInt(jsonString(raw["__REALTIME_TIMESTAMP"]), 10, 64); err == nil && micros > 0 {
 			timestamp = time.UnixMicro(micros).UTC()
 		}
 		unit := jsonString(raw["_SYSTEMD_UNIT"])
-		if unit == "" { unit = jsonString(raw["SYSLOG_IDENTIFIER"]) }
+		if unit == "" {
+			unit = jsonString(raw["SYSLOG_IDENTIFIER"])
+		}
 		entry := JournalEntry{HostID: c.hostID, Timestamp: timestamp.Format(time.RFC3339Nano),
 			Priority: jsonString(raw["PRIORITY"]), Unit: unit, Message: message, BootID: jsonString(raw["_BOOT_ID"])}
-		if err := c.store.saveJournal(ctx, entry); err != nil { log.Printf("store journal: %v", err) }
+		if err := c.store.saveJournal(ctx, entry); err != nil {
+			log.Printf("store journal: %v", err)
+		}
 	}
+}
+
+func (c *Collector) runPackageLogs(ctx context.Context) {
+	ticker := time.NewTicker(time.Minute)
+	defer ticker.Stop()
+	for {
+		c.collectPackageLogs(ctx)
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
+}
+
+func (c *Collector) collectPackageLogs(ctx context.Context) {
+	aptPath := filepath.Join(c.cfg.APTLogDir, "history.log")
+	if data, err := readTail(aptPath, 2<<20); err == nil {
+		c.parseAPTHistory(ctx, string(data))
+	}
+	if data, err := readTail(c.cfg.DPKGLog, 2<<20); err == nil {
+		c.parseDPKGLog(ctx, string(data))
+	}
+}
+
+func readTail(path string, limit int64) ([]byte, error) {
+	file, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil {
+		return nil, err
+	}
+	offset := int64(0)
+	if info.Size() > limit {
+		offset = info.Size() - limit
+	}
+	if _, err := file.Seek(offset, io.SeekStart); err != nil {
+		return nil, err
+	}
+	reader := bufio.NewReader(file)
+	if offset > 0 {
+		if _, err := reader.ReadString('\n'); err != nil && err != io.EOF {
+			return nil, err
+		}
+	}
+	return io.ReadAll(reader)
+}
+
+func (c *Collector) parseAPTHistory(ctx context.Context, contents string) {
+	var started string
+	operations := map[string][]string{}
+	flush := func() {
+		if started == "" || len(operations) == 0 {
+			operations = map[string][]string{}
+			return
+		}
+		at, err := time.ParseInLocation("2006-01-02 15:04:05", started, time.Local)
+		if err != nil {
+			at = time.Now()
+		}
+		keys := make([]string, 0, len(operations))
+		for key := range operations {
+			keys = append(keys, key)
+		}
+		// Stable ordering also makes the persisted event key deterministic.
+		sort.Strings(keys)
+		var titleParts, detailParts []string
+		for _, key := range keys {
+			names := uniqueStrings(operations[key])
+			if len(names) > 20 {
+				names = names[:20]
+			}
+			titleParts = append(titleParts, key)
+			detailParts = append(detailParts, strings.Join(names, ", "))
+		}
+		seed := "apt:" + started + ":" + strings.Join(keys, ",") + ":" + strings.Join(detailParts, ",")
+		key := fmt.Sprintf("apt:%x", sha256.Sum256([]byte(seed)))
+		if inserted, markErr := c.store.markLogEvent(ctx, key, at); markErr == nil && inserted {
+			_ = c.store.saveChange(ctx, Change{HostID: c.hostID, CreatedAt: at.UTC().Format(time.RFC3339Nano), Category: "packages",
+				Title: "Package activity: " + strings.Join(titleParts, ", "), Description: strings.Join(detailParts, " | "),
+				Severity: "info", Source: "apt:history.log"})
+		}
+		operations = map[string][]string{}
+	}
+	for _, line := range strings.Split(contents, "\n") {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "Start-Date: ") {
+			flush()
+			started = strings.TrimSpace(strings.TrimPrefix(line, "Start-Date: "))
+			continue
+		}
+		if strings.HasPrefix(line, "End-Date: ") {
+			flush()
+			started = ""
+			continue
+		}
+		for _, label := range []string{"Install", "Upgrade", "Remove", "Purge"} {
+			prefix := label + ": "
+			if strings.HasPrefix(line, prefix) {
+				operations[strings.ToLower(label)] = append(operations[strings.ToLower(label)], aptPackageNames(strings.TrimPrefix(line, prefix))...)
+				break
+			}
+		}
+	}
+	flush()
+}
+
+func aptPackageNames(value string) []string {
+	var names []string
+	for _, item := range strings.Split(value, ",") {
+		item = strings.TrimSpace(strings.SplitN(item, "(", 2)[0])
+		fields := strings.Fields(item)
+		if len(fields) > 0 && fields[0] != "" {
+			names = append(names, fields[0])
+		}
+	}
+	return names
+}
+
+func (c *Collector) parseDPKGLog(ctx context.Context, contents string) {
+	for _, line := range strings.Split(contents, "\n") {
+		fields := strings.Fields(line)
+		if len(fields) < 4 {
+			continue
+		}
+		action := strings.ToLower(fields[2])
+		switch action {
+		case "install", "upgrade", "remove", "purge":
+		default:
+			continue
+		}
+		at, err := time.ParseInLocation("2006-01-02 15:04:05", fields[0]+" "+fields[1], time.Local)
+		if err != nil {
+			continue
+		}
+		name := fields[3]
+		key := fmt.Sprintf("dpkg:%x", sha256.Sum256([]byte(line)))
+		inserted, markErr := c.store.markLogEvent(ctx, key, at)
+		if markErr != nil || !inserted {
+			continue
+		}
+		_ = c.store.saveChange(ctx, Change{HostID: c.hostID, CreatedAt: at.UTC().Format(time.RFC3339Nano), Category: "packages",
+			Title: fmt.Sprintf("Package %s: %s", action, name), Description: name, Severity: "info", Source: "dpkg:dpkg.log"})
+	}
+}
+
+func uniqueStrings(values []string) []string {
+	seen := map[string]struct{}{}
+	result := make([]string, 0, len(values))
+	for _, value := range values {
+		if value == "" {
+			continue
+		}
+		if _, ok := seen[value]; ok {
+			continue
+		}
+		seen[value] = struct{}{}
+		result = append(result, value)
+	}
+	return result
 }
 
 func jsonString(raw json.RawMessage) string {
 	var value string
-	if json.Unmarshal(raw, &value) == nil { return value }
+	if json.Unmarshal(raw, &value) == nil {
+		return value
+	}
 	var values []string
-	if json.Unmarshal(raw, &values) == nil && len(values) > 0 { return strings.Join(values, " ") }
+	if json.Unmarshal(raw, &values) == nil && len(values) > 0 {
+		return strings.Join(values, " ")
+	}
 	return ""
 }
 
@@ -672,14 +980,22 @@ func (c *Collector) runProbes(ctx context.Context, dockerOK bool, now time.Time)
 		{ID: "host-proc", Name: "Host process metrics", Target: c.cfg.HostProc, Type: "filesystem", Status: "up", Message: "Readable"},
 		{ID: "host-data", Name: "Persistent data filesystem", Target: c.cfg.DataDir, Type: "filesystem", Status: "up", Message: "Readable"},
 	}
-	if !isDir(c.cfg.HostProc) { checks[0].Status, checks[0].Message = "down", "Host proc mount is unavailable" }
-	if _, err := os.Stat(c.cfg.DataDir); err != nil { checks[1].Status, checks[1].Message = "down", err.Error() }
+	if !isDir(c.cfg.HostProc) {
+		checks[0].Status, checks[0].Message = "down", "Host proc mount is unavailable"
+	}
+	if _, err := os.Stat(c.cfg.DataDir); err != nil {
+		checks[1].Status, checks[1].Message = "down", err.Error()
+	}
 	dockerProbe := Probe{ID: "docker-api", Name: "Docker API", Target: c.cfg.DockerSocket, Type: "docker", Status: "down", Message: "Docker socket unavailable"}
-	if dockerOK { dockerProbe.Status, dockerProbe.Message = "up", "Docker API responded" }
+	if dockerOK {
+		dockerProbe.Status, dockerProbe.Message = "up", "Docker API responded"
+	}
 	checks = append(checks, dockerProbe)
 	journalProbe := Probe{ID: "host-journal", Name: "Host journal", Target: c.cfg.JournalDir, Type: "journal", Status: "unknown", Message: "Journal directory unavailable"}
 	if isDir(c.cfg.JournalDir) {
-		if _, err := exec.LookPath("journalctl"); err == nil { journalProbe.Status, journalProbe.Message = "up", "Journal directory and reader available" }
+		if _, err := exec.LookPath("journalctl"); err == nil {
+			journalProbe.Status, journalProbe.Message = "up", "Journal directory and reader available"
+		}
 	}
 	checks = append(checks, journalProbe)
 	port := "7310"
@@ -696,30 +1012,40 @@ func (c *Collector) runProbes(ctx context.Context, dockerOK bool, now time.Time)
 	}
 	for _, spec := range c.cfg.ProbeSpecs {
 		probe, ok := c.runConfiguredProbe(ctx, spec)
-		if ok { checks = append(checks, probe) }
+		if ok {
+			checks = append(checks, probe)
+		}
 	}
 	for i := range checks {
 		checks[i].HostID = c.hostID
 		checks[i].CheckedAt = now.Format(time.RFC3339Nano)
-		if err := c.store.saveProbe(ctx, checks[i]); err != nil { log.Printf("store probe: %v", err) }
+		if err := c.store.trackProbe(ctx, checks[i]); err != nil {
+			log.Printf("store probe: %v", err)
+		}
 	}
 }
 
 func (c *Collector) runConfiguredProbe(ctx context.Context, spec string) (Probe, bool) {
 	name, target, ok := strings.Cut(spec, "=")
 	name, target = strings.TrimSpace(name), strings.TrimSpace(target)
-	if !ok || name == "" || target == "" { return Probe{}, false }
+	if !ok || name == "" || target == "" {
+		return Probe{}, false
+	}
 	probe := Probe{ID: "custom-" + safeID(name), Name: name, Target: target, Status: "down"}
 	start := time.Now()
 	probe.Type = "http"
 	probeCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 	var err error
-	if strings.HasPrefix(target, "tcp://") {
+	if strings.HasPrefix(target, "dns://") || strings.HasPrefix(target, "tls://") {
+		return nameProbe(probeCtx, probe, start), true
+	} else if strings.HasPrefix(target, "tcp://") {
 		probe.Type = "tcp"
 		var conn net.Conn
 		conn, err = (&net.Dialer{Timeout: 2 * time.Second}).DialContext(probeCtx, "tcp", strings.TrimPrefix(target, "tcp://"))
-		if conn != nil { conn.Close() }
+		if conn != nil {
+			conn.Close()
+		}
 	} else {
 		var request *http.Request
 		request, err = http.NewRequestWithContext(probeCtx, http.MethodGet, target, nil)
@@ -728,12 +1054,17 @@ func (c *Collector) runConfiguredProbe(ctx context.Context, spec string) (Probe,
 			response, err = (&http.Client{Timeout: 3 * time.Second}).Do(request)
 			if response != nil {
 				response.Body.Close()
-				if response.StatusCode < 200 || response.StatusCode >= 400 { err = fmt.Errorf("HTTP %d", response.StatusCode) }
+				if response.StatusCode < 200 || response.StatusCode >= 400 {
+					err = fmt.Errorf("HTTP %d", response.StatusCode)
+				}
 			}
 		}
 	}
 	probe.LatencyMS = float64(time.Since(start).Microseconds()) / 1000
-	if err != nil { probe.Message = err.Error(); return probe, true }
+	if err != nil {
+		probe.Message = err.Error()
+		return probe, true
+	}
 	probe.Status, probe.Message = "up", "Probe succeeded"
 	return probe, true
 }
@@ -741,41 +1072,59 @@ func (c *Collector) runConfiguredProbe(ctx context.Context, spec string) (Probe,
 func safeID(value string) string {
 	var b strings.Builder
 	for _, r := range strings.ToLower(value) {
-		if r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '-' { b.WriteRune(r) } else { b.WriteByte('-') }
-		if b.Len() >= 40 { break }
+		if r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '-' {
+			b.WriteRune(r)
+		} else {
+			b.WriteByte('-')
+		}
+		if b.Len() >= 40 {
+			break
+		}
 	}
 	result := strings.Trim(b.String(), "-")
-	if result == "" { return "probe" }
+	if result == "" {
+		return "probe"
+	}
 	return result
 }
 
 func (c *Collector) evaluateAlerts(ctx context.Context, host Host, metric Metric) {
 	rows, err := c.store.db.QueryContext(ctx, `SELECT id,name,metric,operator,threshold,severity,status,host_id,triggered_at,last_value,message,enabled FROM alerts`)
-	if err != nil { return }
+	if err != nil {
+		return
+	}
 	var alerts []Alert
 	for rows.Next() {
 		alert, scanErr := scanAlert(rows)
-		if scanErr == nil { alerts = append(alerts, alert) }
+		if scanErr == nil {
+			alerts = append(alerts, alert)
+		}
 	}
 	rows.Close()
 	values := map[string]float64{
-		"cpu_percent": metric.CPUPercent,
+		"cpu_percent":    metric.CPUPercent,
 		"memory_percent": percentage(metric.MemoryUsedBytes, metric.MemoryTotalBytes),
-		"disk_percent": percentage(metric.DiskUsedBytes, metric.DiskTotalBytes),
-		"load1": metric.Load1, "load5": metric.Load5, "load15": metric.Load15,
+		"disk_percent":   percentage(metric.DiskUsedBytes, metric.DiskTotalBytes),
+		"load1":          metric.Load1, "load5": metric.Load5, "load15": metric.Load15,
 	}
 	now := time.Now().UTC()
 	for _, alert := range alerts {
-		if !alert.Enabled || (alert.HostID != "" && alert.HostID != host.ID) { continue }
+		if !alert.Enabled || (alert.HostID != "" && alert.HostID != host.ID) {
+			continue
+		}
 		value, ok := values[alert.Metric]
-		if !ok { continue }
+		if !ok {
+			continue
+		}
 		firing := compare(value, alert.Operator, alert.Threshold)
 		wasFiring := alert.Status == "firing" && alert.HostID == host.ID
 		alert.HostID = host.ID
 		alert.LastValue = value
 		if firing {
 			alert.Status = "firing"
-			if !wasFiring || alert.TriggeredAt == "" { alert.TriggeredAt = now.Format(time.RFC3339Nano) }
+			if !wasFiring || alert.TriggeredAt == "" {
+				alert.TriggeredAt = now.Format(time.RFC3339Nano)
+			}
 			alert.Message = fmt.Sprintf("%s is %.2f; threshold %s %.2f", alert.Metric, value, alert.Operator, alert.Threshold)
 			_ = c.store.openIncident(ctx, host.ID, alert.Severity, alert.Name, alert.Message, "alert:"+alert.ID, now)
 		} else {
@@ -789,17 +1138,25 @@ func (c *Collector) evaluateAlerts(ctx context.Context, host Host, metric Metric
 }
 
 func percentage(used, total int64) float64 {
-	if total <= 0 { return 0 }
+	if total <= 0 {
+		return 0
+	}
 	return (float64(used) / float64(total)) * 100
 }
 
 func compare(value float64, operator string, threshold float64) bool {
 	switch operator {
-	case ">": return value > threshold
-	case ">=": return value >= threshold
-	case "<": return value < threshold
-	case "<=": return value <= threshold
-	case "==": return value == threshold
-	default: return false
+	case ">":
+		return value > threshold
+	case ">=":
+		return value >= threshold
+	case "<":
+		return value < threshold
+	case "<=":
+		return value <= threshold
+	case "==":
+		return value == threshold
+	default:
+		return false
 	}
 }

@@ -6,3 +6,5 @@
 blackbox
 site/demo/
 .blackbox-notify*
+/public/
+__pycache__/

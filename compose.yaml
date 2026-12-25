@@ -4,7 +4,7 @@ x-base: &base
   restart: unless-stopped
   read_only: true
   security_opt: [no-new-privileges:true]
-  tmpfs: [/tmp:mode=1777,size=128m]
+  tmpfs: ["/tmp:mode=1777,size=256m"]
   cap_drop: [ALL]
   logging:
     options: {max-size: "10m", max-file: "3"}
@@ -28,6 +28,9 @@ services:
       BLACKBOX_LISTEN: 127.0.0.1:7310
       BLACKBOX_PROBES: ${BLACKBOX_PROBES:-}
       BLACKBOX_AI_URL: http://127.0.0.1:17311
+      BLACKBOX_RECEIVER: ${BLACKBOX_RECEIVER:-}
+      BLACKBOX_REPORT_KEY: ${BLACKBOX_REPORT_KEY:-}
+      BLACKBOX_RECEIVE_KEY: ${BLACKBOX_RECEIVE_KEY:-}
       BLACKBOX_RETENTION_DAYS: ${BLACKBOX_RETENTION_DAYS:-30}
       BLACKBOX_SAMPLE_INTERVAL: ${BLACKBOX_SAMPLE_INTERVAL:-10s}
     volumes:

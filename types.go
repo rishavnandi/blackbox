@@ -52,17 +52,17 @@ type Change struct {
 }
 
 type Incident struct {
-	ID          int64  `json:"id"`
-	HostID      string `json:"host_id"`
-	Status      string `json:"status"`
-	Severity    string `json:"severity"`
-	Title       string `json:"title"`
-	Description string `json:"description"`
-	StartedAt   string `json:"started_at"`
-	UpdatedAt   string `json:"updated_at"`
-	ResolvedAt  string `json:"resolved_at,omitempty"`
-	Source      string `json:"source"`
-	Acknowledged bool  `json:"acknowledged"`
+	ID           int64  `json:"id"`
+	HostID       string `json:"host_id"`
+	Status       string `json:"status"`
+	Severity     string `json:"severity"`
+	Title        string `json:"title"`
+	Description  string `json:"description"`
+	StartedAt    string `json:"started_at"`
+	UpdatedAt    string `json:"updated_at"`
+	ResolvedAt   string `json:"resolved_at,omitempty"`
+	Source       string `json:"source"`
+	Acknowledged bool   `json:"acknowledged"`
 }
 
 type Probe struct {
@@ -78,18 +78,18 @@ type Probe struct {
 }
 
 type Alert struct {
-	ID         string  `json:"id"`
-	Name       string  `json:"name"`
-	Metric     string  `json:"metric"`
-	Operator   string  `json:"operator"`
-	Threshold  float64 `json:"threshold"`
-	Severity   string  `json:"severity"`
-	Status     string  `json:"status"`
-	HostID     string  `json:"host_id,omitempty"`
-	TriggeredAt string `json:"triggered_at,omitempty"`
-	LastValue  float64 `json:"last_value"`
-	Message    string  `json:"message"`
-	Enabled    bool    `json:"enabled"`
+	ID          string  `json:"id"`
+	Name        string  `json:"name"`
+	Metric      string  `json:"metric"`
+	Operator    string  `json:"operator"`
+	Threshold   float64 `json:"threshold"`
+	Severity    string  `json:"severity"`
+	Status      string  `json:"status"`
+	HostID      string  `json:"host_id,omitempty"`
+	TriggeredAt string  `json:"triggered_at,omitempty"`
+	LastValue   float64 `json:"last_value"`
+	Message     string  `json:"message"`
+	Enabled     bool    `json:"enabled"`
 }
 
 type JournalEntry struct {

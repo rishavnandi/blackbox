@@ -20,6 +20,7 @@
   text-rendering: optimizeLegibility;
 }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 html { min-width: 320px; scroll-behavior: smooth; }
 body { margin: 0; background: var(--paper); color: var(--ink); }
 button, input, textarea, select { color: inherit; font: inherit; }
@@ -34,6 +35,10 @@ a { color: inherit; }
 .nav-link::after { content: ""; position: absolute; height: 2px; left: 0; right: 0; bottom: 10px; background: var(--accent); transform: scaleX(0); transform-origin: left; transition: transform .18s ease; }
 .nav-link:hover::after, .nav-link.is-active::after { transform: scaleX(1); }
 .top-actions { justify-self: end; display: flex; gap: 9px; align-items: center; }
+.export-wrap { position: relative; }
+.export-menu { position: absolute; z-index: 10; top: calc(100% + 6px); right: 0; width: 190px; padding: 5px; border: 1px solid var(--line); background: var(--paper); box-shadow: 0 10px 28px rgba(0,0,0,.12); }
+.export-menu button { display: block; width: 100%; border: 0; background: transparent; text-align: left; padding: 8px 9px; font-size: 12px; }
+.export-menu button:hover { background: var(--paper-deep); }
 .ask-button { border: 1px solid var(--ink); background: var(--ink); color: var(--paper); padding: 9px 14px 8px; font-size: 15px; line-height: 1.1; white-space: nowrap; }
 .ask-button span { margin-left: 5px; }
 .icon-button, .mobile-menu { height: 34px; width: 34px; display: grid; place-items: center; background: transparent; border: 1px solid transparent; }
@@ -210,6 +215,7 @@ body.dark .service-name-cell .status-dot, body.dark .status-dot { box-shadow: no
   .nav-link { font-size: 15px; }
   .top-actions { gap: 3px; }
   .icon-button { display: none; }
+  .export-wrap .icon-button { display: grid; }
   .host-heading h1 { font-size: 67px; }
   .metric { font-size: 15px; gap: 7px; }
   .sequence-row { grid-template-columns: 84px 95px minmax(0,1fr) max-content; gap: 9px; }
@@ -290,3 +296,19 @@ body.dark .service-name-cell .status-dot, body.dark .status-dot { box-shadow: no
   .chat-drawer, .settings-drawer, .evidence-drawer { padding: 22px 18px; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; } }
+@media print {
+  @page { margin: 14mm; }
+  body, :root { background: white !important; color: black !important; }
+  .app-shell { width: 100%; padding: 0; }
+  .topbar, .onboarding, .auth-notice, .top-actions, .heading-actions, .chart-controls, .dashboard-foot, .page-heading button, .shade, .chat-drawer, .settings-drawer, .evidence-drawer, .toast { display: none !important; }
+  .view { display: none !important; }
+  .view.is-visible { display: block !important; }
+  .host-heading { padding-top: 0; }
+  .service-row, .change-card, .incident-card, .sequence-row, .timeline-day { break-inside: avoid; }
+  .chart-wrap { height: 150px; }
+  .service-lane, .lane-track { color: black; }
+}
+.lane-track::after { display:none }
+.marker-label { max-width:min(39vw,320px); overflow:hidden }
+.marker-label b { text-overflow:ellipsis; overflow:hidden }
+@media(max-width:680px){.marker-label b{display:none}.host-heading{flex-wrap:wrap}.host-heading h1{font-size:clamp(30px,13vw,58px);overflow-wrap:anywhere}.chart-wrap{overflow:clip}}

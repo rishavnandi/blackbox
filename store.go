@@ -96,6 +96,13 @@ CREATE INDEX IF NOT EXISTS containers_host_state ON containers(host_id, state);
 CREATE TABLE IF NOT EXISTS docker_events (
  event_key TEXT PRIMARY KEY, received_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS container_crashes (
+ id INTEGER PRIMARY KEY AUTOINCREMENT, host_id TEXT NOT NULL, container_id TEXT NOT NULL, event_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS container_crashes_recent ON container_crashes(host_id,container_id,event_at DESC);
+CREATE TABLE IF NOT EXISTS log_events (
+ event_key TEXT PRIMARY KEY, received_at TEXT NOT NULL
+);
 `)
 	if err != nil {
 		return fmt.Errorf("create schema: %w", err)
@@ -214,13 +221,37 @@ net_tx_bytes=excluded.net_tx_bytes,block_read_bytes=excluded.block_read_bytes,bl
 
 func (s *Store) markDockerEvent(ctx context.Context, key string, at time.Time) (bool, error) {
 	result, err := s.db.ExecContext(ctx, `INSERT OR IGNORE INTO docker_events(event_key,received_at) VALUES(?,?)`, key, at.UTC().Format(time.RFC3339Nano))
-	if err != nil { return false, err }
+	if err != nil {
+		return false, err
+	}
+	count, err := result.RowsAffected()
+	return count > 0, err
+}
+
+func (s *Store) saveContainerCrash(ctx context.Context, hostID, containerID string, at time.Time) error {
+	_, err := s.db.ExecContext(ctx, `INSERT INTO container_crashes(host_id,container_id,event_at) VALUES(?,?,?)`, hostID, containerID, at.UTC().Format(time.RFC3339Nano))
+	return err
+}
+
+func (s *Store) recentContainerCrashes(ctx context.Context, hostID, containerID string, after time.Time) (int, error) {
+	var count int
+	err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM container_crashes WHERE host_id=? AND container_id=? AND event_at>=?`, hostID, containerID, after.UTC().Format(time.RFC3339Nano)).Scan(&count)
+	return count, err
+}
+
+func (s *Store) markLogEvent(ctx context.Context, key string, at time.Time) (bool, error) {
+	result, err := s.db.ExecContext(ctx, `INSERT OR IGNORE INTO log_events(event_key,received_at) VALUES(?,?)`, key, at.UTC().Format(time.RFC3339Nano))
+	if err != nil {
+		return false, err
+	}
 	count, err := result.RowsAffected()
 	return count > 0, err
 }
 
 func boolInt(v bool) int {
-	if v { return 1 }
+	if v {
+		return 1
+	}
 	return 0
 }
 

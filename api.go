@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -25,6 +26,11 @@ func NewServer(cfg Config, s *Store, _ *Collector) http.Handler {
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { sendJSON(w, 200, record{"status": "ok"}) })
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
+		if key := os.Getenv("BLACKBOX_RECEIVE_KEY"); len(key) >= 32 && r.Method == "POST" && r.URL.Path == "/api/v1/ingest" && subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+key)) == 1 {
+			r.Body = http.MaxBytesReader(w, r.Body, 262144)
+			a.ingest(w, r)
+			return
+		}
 		if cfg.Token == "" || subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+cfg.Token)) != 1 {
 			sendJSON(w, 401, record{"error": "Recorder token required"})
 			return
@@ -157,6 +163,11 @@ func (a serviceAPI) rows(ctx context.Context, table, host, since string, limit i
 			}
 			row[k] = v
 		}
+		if table == "hosts" && row["source"] == "remote" {
+			if stamp, e := time.Parse(time.RFC3339Nano, fmt.Sprint(row["last_seen"])); e == nil && time.Since(stamp) > 2*time.Minute {
+				row["status"] = "down"
+			}
+		}
 		out = append(out, row)
 	}
 	return out, rows.Err()
@@ -164,7 +175,7 @@ func (a serviceAPI) rows(ctx context.Context, table, host, since string, limit i
 func (a serviceAPI) summary(ctx context.Context) Summary {
 	var x Summary
 	db := a.s.db
-	db.QueryRowContext(ctx, `SELECT count(*),count(*) FILTER(WHERE status IN ('up','online','healthy','recording')),coalesce(avg(cpu_percent),0),coalesce(sum(memory_used_bytes),0),coalesce(sum(memory_total_bytes),0),coalesce(max(last_seen),'') FROM hosts`).Scan(&x.HostCount, &x.HostsUp, &x.CPUPercent, &x.MemoryUsedBytes, &x.MemoryTotalBytes, &x.UpdatedAt)
+	db.QueryRowContext(ctx, `SELECT count(*),count(*) FILTER(WHERE status IN ('up','online','healthy','recording') AND (source!='remote' OR unixepoch(last_seen)>unixepoch()-120)),coalesce(avg(cpu_percent),0),coalesce(sum(memory_used_bytes),0),coalesce(sum(memory_total_bytes),0),coalesce(max(last_seen),'') FROM hosts`).Scan(&x.HostCount, &x.HostsUp, &x.CPUPercent, &x.MemoryUsedBytes, &x.MemoryTotalBytes, &x.UpdatedAt)
 	x.HostsDown = x.HostCount - x.HostsUp
 	db.QueryRowContext(ctx, "SELECT count(*) FROM incidents WHERE status='open'").Scan(&x.OpenIncidents)
 	db.QueryRowContext(ctx, "SELECT count(*) FROM containers WHERE state='running'").Scan(&x.ContainersRunning)
@@ -224,7 +235,7 @@ func (a serviceAPI) assistant(w http.ResponseWriter, r *http.Request, route stri
 			for _, row := range rows {
 				for k := range row {
 					switch k {
-					case "title", "category", "created_at", "started_at", "updated_at", "captured_at", "cpu_percent", "memory_used_bytes", "memory_total_bytes", "status", "severity", "name", "state", "latency_ms":
+					case "category", "created_at", "started_at", "updated_at", "captured_at", "cpu_percent", "memory_used_bytes", "memory_total_bytes", "status", "severity", "name", "state", "latency_ms":
 					default:
 						delete(row, k)
 					}

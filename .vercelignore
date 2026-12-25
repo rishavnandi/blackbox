@@ -1,0 +1,10 @@
+.git/
+.env*
+site/.env*
+site/.vercel/
+site/demo/
+public/
+*.go
+cmd/
+*.py
+*.yaml

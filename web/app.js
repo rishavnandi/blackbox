@@ -7,6 +7,9 @@
     demo: demoName,
     preview: Boolean(demoName),
     fallback: false,
+    loading: false,
+    refreshAgain: false,
+    authError: false,
     view: "overview",
     hostId: "loki",
     range: "24h",
@@ -26,7 +29,7 @@
     modelId: "default",
     selectedEvent: null,
     selectedPoint: null,
-    token: localStorage.getItem("blackbox_token") || window.BLACKBOX_TOKEN || ""
+    token: demoName ? "" : (localStorage.getItem("blackbox_token") || window.BLACKBOX_TOKEN || "")
   };
   const apiBase = String(window.BLACKBOX_API_BASE || "").replace(/\/$/, "");
   const GiB = 1024 ** 3;
@@ -81,18 +84,20 @@
   }
   function setAuthNotice(show) { $("#authNotice").hidden = !show; }
   function setToken(token) {
+    if (state.preview) { showToast("Token settings are disabled in demo mode"); return false; }
     state.token = token.trim();
     if (state.token) localStorage.setItem("blackbox_token", state.token);
     else localStorage.removeItem("blackbox_token");
     setAuthNotice(false);
     showToast(state.token ? "Recorder token saved" : "Recorder token cleared");
+    return true;
   }
   async function api(path, options = {}) {
     const headers = new Headers(options.headers || {});
     if (state.token) headers.set("Authorization", `Bearer ${state.token}`);
     if (options.body && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
     const response = await fetch(`${apiBase}/api/v1${path}`, { ...options, headers, credentials: "same-origin" });
-    if (response.status === 401 || response.status === 403) setAuthNotice(true);
+    if (response.status === 401 || response.status === 403) { state.authError = true; setAuthNotice(true); }
     if (!response.ok) throw Object.assign(new Error(`Recorder returned ${response.status}`), { status: response.status });
     return response.json();
   }
@@ -124,14 +129,14 @@
     let changes = [], incidents = [], journal = [];
     const addChange = (id, category, title, description, fraction, severity = "info", source = "systemd") => changes.push({ id, host_id: host.id, created_at: eventAt(fraction), category, title, description, severity, source, metadata: { host: host.hostname } });
     if (kind === "deployments") {
-      addChange("chg-1", "deployment", "Deploy · forgejo v1.21.4", "Release promoted to production by deploy key. Container replaced cleanly.", .22, "info", "docker");
-      addChange("chg-2", "deployment", "Deploy · transcriber 2.8.0", "Image updated and health check passed in 14 seconds.", .48, "info", "docker");
-      addChange("chg-3", "deployment", "Config reload · caddy", "TLS policy and upstream timeout updated.", .73, "info", "systemd");
+      addChange("chg-1", "deployment", "Deploy · code-forge v4.2", "Release promoted to production by deploy key. Container replaced cleanly.", .22, "info", "docker");
+      addChange("chg-2", "deployment", "Deploy · media-worker 2.8.0", "Image updated and health check passed in 14 seconds.", .48, "info", "docker");
+      addChange("chg-3", "deployment", "Config reload · edge-proxy", "TLS policy and upstream timeout updated.", .73, "info", "systemd");
       addChange("chg-4", "system", "Kernel package installed", "Ubuntu kernel package 6.8.0-49-generic installed; reboot pending.", .86, "warning", "apt");
     } else if (kind === "memory") {
-      addChange("chg-1", "system", "Memory pressure rising", "Transcriber worker reached 1.8 GB resident memory; host remained responsive.", .44, "warning", "blackbox");
+      addChange("chg-1", "system", "Memory pressure rising", "Media worker reached 1.8 GB resident memory; host remained responsive.", .44, "warning", "blackbox");
       addChange("chg-2", "system", "Swap activity detected", "Swap-in rate held above 18 MB/s for 6 minutes.", .62, "warning", "kernel");
-      addChange("chg-3", "deployment", "Deploy · transcriber 2.8.0", "New worker image started during elevated memory pressure.", .78, "info", "docker");
+      addChange("chg-3", "deployment", "Deploy · media-worker 2.8.0", "New worker image started during elevated memory pressure.", .78, "info", "docker");
       incidents.push({ id: "inc-mem", host_id: host.id, status: "open", severity: "warning", title: "Memory usage above 80%", description: "Morrow memory utilization crossed 80% and remained elevated for 11 minutes.", started_at: eventAt(.67), updated_at: eventAt(.92), source: "memory threshold", acknowledged: false });
     } else if (kind === "outages") {
       addChange("chg-1", "system", "Probe failures began", "HTTPS checks to northstar.local timed out from the recorder.", .56, "critical", "probe");
@@ -141,37 +146,37 @@
       incidents.push({ id: "inc-out-2", host_id: host.id, status: "open", severity: "warning", title: "Elevated response time", description: "HTTPS response time is above the 500 ms alert threshold.", started_at: eventAt(.89), updated_at: eventAt(.96), source: "probe", acknowledged: false });
     } else {
       addChange("chg-1", "system", "Host reboot", "Graceful restart requested; all tracked services returned healthy.", .625, "warning", "kernel");
-      addChange("chg-2", "system", "Container started · forgejo", "Container resumed after host boot.", .639, "info", "docker");
-      addChange("chg-3", "system", "Container started · oppositebadge", "Container resumed after host boot.", .641, "info", "docker");
-      addChange("chg-4", "system", "Container started · transcriber", "Container resumed after host boot.", .646, "info", "docker");
+      addChange("chg-2", "system", "Container started · code-forge", "Container resumed after host boot.", .639, "info", "docker");
+      addChange("chg-3", "system", "Container started · badge-api", "Container resumed after host boot.", .641, "info", "docker");
+      addChange("chg-4", "system", "Container started · media-worker", "Container resumed after host boot.", .646, "info", "docker");
       incidents.push({ id: "inc-reboot", host_id: host.id, status: "resolved", severity: "warning", title: "Host reboot observed", description: "Loki restarted cleanly. Service recovery completed in 67 seconds.", started_at: eventAt(.625), updated_at: eventAt(.65), resolved_at: eventAt(.65), source: "kernel", acknowledged: true });
     }
     if (kind === "reboots") {
       const base = eventAt(.625);
       journal = [
         { id: "j1", host_id: host.id, timestamp: base, priority: "notice", unit: "kernel", message: "Initiating system reboot (SIGTERM, graceful).", boot_id: "8d3bf2b1" },
-        { id: "j2", host_id: host.id, timestamp: new Date(new Date(base).getTime() + 18000).toISOString(), priority: "info", unit: "systemd", message: "Stopping 3 services (forgejo, oppositebadge, transcriber).", boot_id: "8d3bf2b1" },
+        { id: "j2", host_id: host.id, timestamp: new Date(new Date(base).getTime() + 18000).toISOString(), priority: "info", unit: "systemd", message: "Stopping 3 services (code-forge, badge-api, media-worker).", boot_id: "8d3bf2b1" },
         { id: "j3", host_id: host.id, timestamp: new Date(new Date(base).getTime() + 67000).toISOString(), priority: "info", unit: "systemd", message: "System rebooted successfully (boot ID 4f2a9e3c).", boot_id: "4f2a9e3c" }
       ];
     } else {
       journal = changes.slice(0, 3).map((change, index) => ({ id: `j${index + 1}`, host_id: host.id, timestamp: change.created_at, priority: change.severity, unit: change.source, message: change.description, boot_id: "4f2a9e3c" }));
     }
     const containers = [
-      { id: "container-forgejo", host_id: host.id, name: "forgejo", image: "codeberg/forgejo:1.21", state: "running", status: "Up 2 hours", created_at: eventAt(.625), cpu_percent: kind === "memory" ? 8.1 : 2.1, memory_used_bytes: (kind === "memory" ? 1.8 : .34) * GiB, memory_limit_bytes: 4 * GiB, updated_at: new Date(now - 11000).toISOString() },
-      { id: "container-oppositebadge", host_id: host.id, name: "oppositebadge", image: "ghcr.io/ob/badge:latest", state: "running", status: "Up 2 hours", created_at: eventAt(.625), cpu_percent: .7, memory_used_bytes: .21 * GiB, memory_limit_bytes: 2 * GiB, updated_at: new Date(now - 11000).toISOString() },
-      { id: "container-transcriber", host_id: host.id, name: "transcriber", image: "local/transcriber:2.8.0", state: "running", status: "Up 2 hours", created_at: eventAt(.625), cpu_percent: kind === "memory" ? 14 : 4.3, memory_used_bytes: (kind === "memory" ? 4.3 : .83) * GiB, memory_limit_bytes: 8 * GiB, updated_at: new Date(now - 11000).toISOString() }
+      { id: "container-code-forge", host_id: host.id, name: "code-forge", image: "local/code-forge:4.2", state: "running", status: "Up 2 hours", created_at: eventAt(.625), cpu_percent: kind === "memory" ? 8.1 : 2.1, memory_used_bytes: (kind === "memory" ? 1.8 : .34) * GiB, memory_limit_bytes: 4 * GiB, updated_at: new Date(now - 11000).toISOString() },
+      { id: "container-badge-api", host_id: host.id, name: "badge-api", image: "local/badge-api:2.3", state: "running", status: "Up 2 hours", created_at: eventAt(.625), cpu_percent: .7, memory_used_bytes: .21 * GiB, memory_limit_bytes: 2 * GiB, updated_at: new Date(now - 11000).toISOString() },
+      { id: "container-media-worker", host_id: host.id, name: "media-worker", image: "local/media-worker:2.8.0", state: "running", status: "Up 2 hours", created_at: eventAt(.625), cpu_percent: kind === "memory" ? 14 : 4.3, memory_used_bytes: (kind === "memory" ? 4.3 : .83) * GiB, memory_limit_bytes: 8 * GiB, updated_at: new Date(now - 11000).toISOString() }
     ];
     const probes = [
-      { id: "probe-git", name: "Forgejo", target: "http://localhost:3000", type: "http", host_id: host.id, status: kind === "outages" ? "down" : "up", latency_ms: 34, checked_at: new Date(now - 30000).toISOString(), message: "HTTP 200" },
-      { id: "probe-badge", name: "OppositeBadge", target: "http://localhost:5000", type: "http", host_id: host.id, status: "up", latency_ms: 21, checked_at: new Date(now - 26000).toISOString(), message: "HTTP 200" },
-      { id: "probe-transcriber", name: "Transcriber", target: "http://localhost:8090", type: "http", host_id: host.id, status: "up", latency_ms: 58, checked_at: new Date(now - 22000).toISOString(), message: "HTTP 200" }
+      { id: "probe-code-forge", name: "Code Forge", target: "http://localhost:3000", type: "http", host_id: host.id, status: kind === "outages" ? "down" : "up", latency_ms: 34, checked_at: new Date(now - 30000).toISOString(), message: "HTTP 200" },
+      { id: "probe-badge-api", name: "Badge API", target: "http://localhost:5000", type: "http", host_id: host.id, status: "up", latency_ms: 21, checked_at: new Date(now - 26000).toISOString(), message: "HTTP 200" },
+      { id: "probe-media-worker", name: "Media Worker", target: "http://localhost:8090", type: "http", host_id: host.id, status: "up", latency_ms: 58, checked_at: new Date(now - 22000).toISOString(), message: "HTTP 200" }
     ];
     return { host, hosts: [host], summary: { host_count: 1, hosts_up: host.status === "up" ? 1 : 0, hosts_down: host.status === "down" ? 1 : 0, cpu_percent: host.cpu_percent, memory_used_bytes: host.memory_used_bytes, memory_total_bytes: host.memory_total_bytes, open_incidents: incidents.filter(x => x.status === "open").length, containers_running: host.container_count, probes_up: probes.filter(p => p.status === "up").length, probes_total: probes.length, updated_at: host.last_seen }, metrics: points, changes, incidents, journal, probes, containers, alerts: [] };
   }
 
   function applyFixture(kind, isFallback = false) {
     const fixture = makeFixture(kind);
-    Object.assign(state, fixture, { demo: kind, preview: true, fallback: isFallback, hostId: fixture.host.id });
+    Object.assign(state, fixture, { demo: kind, preview: true, fallback: isFallback, hostId: fixture.host.id, models: [{ id: "preview", name: "Preview assistant" }], modelId: "preview" });
     renderAll();
   }
   function normalizeHost(host) {
@@ -183,20 +188,28 @@
     return subset.sort((a, b) => new Date(a.captured_at || 0) - new Date(b.captured_at || 0)).at(-1) || null;
   }
   async function loadLive() {
+    if (state.loading) { state.refreshAgain = true; return; }
+    state.loading = true;
+    state.authError = false;
     try {
-      const [summaryResult, hostsResult, metricsResult, changesResult, incidentsResult, probesResult, alertsResult, journalResult, containersResult, modelsResult] = await Promise.all([
-        api("/summary").catch(() => null), api("/hosts").catch(() => null), api(`/metrics?host=${encodeURIComponent(state.hostId)}&range=${encodeURIComponent(state.range)}`).catch(() => null),
-        api(`/changes?host=${encodeURIComponent(state.hostId)}&limit=120`).catch(() => null), api(`/incidents?status=all&limit=120`).catch(() => null),
-        api("/probes").catch(() => null), api("/alerts").catch(() => null), api(`/journal?host=${encodeURIComponent(state.hostId)}&limit=120`).catch(() => null),
-        api("/containers").catch(() => null), api("/ai/models").catch(() => null)
-      ]);
-      if (!summaryResult && !hostsResult && !metricsResult && !changesResult && !incidentsResult) throw new Error("Recorder unavailable");
+      const [summaryResult, hostsResult] = await Promise.all([api("/summary").catch(() => null), api("/hosts").catch(() => null)]);
+      if (!summaryResult && !hostsResult) throw new Error("Recorder unavailable");
       const hosts = listEnvelope(hostsResult).map(normalizeHost);
       if (hosts.length) {
         state.hosts = hosts;
         if (!hosts.some(host => host.id === state.hostId)) state.hostId = hosts[0].id;
         state.host = hosts.find(host => host.id === state.hostId) || hosts[0];
+      } else {
+        state.hosts = [];
+        state.host = normalizeHost({ id: state.hostId, name: "Recorder" });
       }
+      const hostQuery = encodeURIComponent(state.hostId);
+      const [metricsResult, changesResult, incidentsResult, probesResult, alertsResult, journalResult, containersResult, modelsResult] = await Promise.all([
+        api(`/metrics?host=${hostQuery}&range=${encodeURIComponent(state.range)}`).catch(() => null),
+        api(`/changes?host=${hostQuery}&limit=120`).catch(() => null), api(`/incidents?status=all&limit=120`).catch(() => null),
+        api("/probes").catch(() => null), api("/alerts").catch(() => null), api(`/journal?host=${hostQuery}&limit=120`).catch(() => null),
+        api("/containers").catch(() => null), api("/ai/models").catch(() => null)
+      ]);
       state.summary = summaryResult || {};
       state.metrics = listEnvelope(metricsResult).sort((a, b) => new Date(a.captured_at) - new Date(b.captured_at));
       state.changes = listEnvelope(changesResult);
@@ -211,9 +224,10 @@
       state.demo = null;
       state.preview = false;
       state.fallback = false;
+      setAuthNotice(state.authError);
       renderAll();
     } catch (error) {
-      if (error.status === 401 || error.status === 403) setAuthNotice(true);
+      if (error.status === 401 || error.status === 403 || !state.token) setAuthNotice(true);
       state.demo = null;
       state.preview = false;
       state.fallback = false;
@@ -231,6 +245,9 @@
       state.models = [];
       renderAll();
       if (error.status !== 401 && error.status !== 403) showToast("Could not reach a Blackbox recorder");
+    } finally {
+      state.loading = false;
+      if (state.refreshAgain) { state.refreshAgain = false; if (!document.hidden) loadLive(); }
     }
   }
 
@@ -245,6 +262,20 @@
   function chartMax() {
     if (state.metric !== "load1") return 100;
     return Math.max(4, ...state.metrics.map(toChartValue).filter(Number.isFinite)) * 1.15;
+  }
+  function fraction(stamp) {
+    const rows = state.metrics;
+    if (rows.length < 2) return .5;
+    const first = Date.parse(rows[0].captured_at);
+    return (Date.parse(stamp) - first) / Math.max(1, Date.parse(rows.at(-1).captured_at) - first);
+  }
+  function nearest(f) {
+    let index = 0, best = Infinity;
+    state.metrics.forEach((point, i) => {
+      const delta = Math.abs(fraction(point.captured_at) - f);
+      if (delta < best) { best = delta; index = i; }
+    });
+    return index;
   }
   function drawChart() {
     const canvas = $("#metricsChart");
@@ -273,14 +304,14 @@
     const max = chartMax();
     ctx.beginPath();
     rows.forEach((point, index) => {
-      const x = left + (rows.length < 2 ? .5 : index / (rows.length - 1)) * plotW;
+      const x = left + fraction(point.captured_at) * plotW;
       const v = Math.min(max, Math.max(0, toChartValue(point)));
       const y = top + plotH * (1 - v / max);
-      if (!index) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      if (!index || (fraction(point.captured_at) - fraction(rows[index-1].captured_at)) * rows.length > 3) ctx.moveTo(x, y); else ctx.lineTo(x, y);
     });
     ctx.strokeStyle = ink; ctx.lineWidth = 1.25; ctx.lineJoin = "round"; ctx.lineCap = "round"; ctx.stroke();
     if (state.selectedPoint != null && state.selectedPoint < rows.length) {
-      const x = left + (rows.length < 2 ? .5 : state.selectedPoint / (rows.length - 1)) * plotW;
+      const x = left + fraction(rows[state.selectedPoint].captured_at) * plotW;
       ctx.beginPath(); ctx.arc(x, top + plotH * (1 - Math.min(max, toChartValue(rows[state.selectedPoint])) / max), 3.1, 0, Math.PI * 2); ctx.fillStyle = accent; ctx.fill();
     }
     canvas._plot = { left, right, top, bottom, plotW, plotH, max };
@@ -291,7 +322,7 @@
       if (!state.metrics.length || !canvas._plot) return;
       const rect = canvas.getBoundingClientRect(), plot = canvas._plot;
       const x = Math.max(plot.left, Math.min(plot.left + plot.plotW, event.clientX - rect.left));
-      const index = Math.round((x - plot.left) / plot.plotW * (state.metrics.length - 1));
+      const index = nearest((x - plot.left) / plot.plotW);
       const point = state.metrics[index];
       const tooltip = $("#chartTooltip");
       const value = toChartValue(point);
@@ -304,12 +335,8 @@
     canvas.addEventListener("click", event => {
       if (!state.metrics.length || !canvas._plot) return;
       const plot = canvas._plot, rect = canvas.getBoundingClientRect();
-      state.selectedPoint = Math.round(Math.max(0, Math.min(1, (event.clientX - rect.left - plot.left) / plot.plotW)) * (state.metrics.length - 1));
-      const point = state.metrics[state.selectedPoint];
-      const marker = $("#chartMarker");
-      const pct = plot.left / rect.width + state.selectedPoint / Math.max(1, state.metrics.length - 1) * (plot.plotW / rect.width);
-      marker.style.left = `${pct * 100}%`;
-      marker.querySelector(".marker-label").innerHTML = `${esc(when(point.captured_at))} <b>${esc(state.selectedEvent?.title || "Selected sample")}</b>`;
+      state.selectedPoint = nearest((event.clientX - rect.left - plot.left) / plot.plotW);
+      renderChart();
       drawChart();
     });
   }
@@ -359,12 +386,20 @@
     $(".chart-legend").innerHTML = `<span class="legend-line"></span><span>${legend}</span>`;
     $("#metricsChart").setAttribute("aria-label", `${legend} over time`);
     const event = importantEvent();
-    state.selectedEvent = event;
+    if (state.selectedPoint == null) state.selectedEvent = event;
     const marker = $("#chartMarker");
-    marker.style.left = event ? "62.5%" : "62.5%";
-    const eventStamp = event?.time || event?.created_at || event?.started_at || "";
-    marker.querySelector(".marker-label").innerHTML = `${esc(eventStamp ? when(eventStamp) : "06:44")} <b>${esc(event?.title || "Host reboot")}</b>`;
-    const labels = $("#chartTicks");
+    const chartWidth = $("#metricsChart").getBoundingClientRect().width;
+    if (state.selectedPoint != null) state.selectedPoint = Math.min(state.metrics.length - 1, state.selectedPoint);
+    const sample = state.metrics[state.selectedPoint];
+    const stamp = sample?.captured_at || event?.created_at || event?.started_at;
+    const at = fraction(stamp);
+    marker.hidden = !stamp || state.metrics.length < 2 || !(at >= 0 && at <= 1);
+    const x = 43 + at * Math.max(1, chartWidth - 44);
+    marker.style.left = x + "px";
+    const caption = marker.querySelector(".marker-label");
+    caption.style.transform = x > chartWidth/2 ? "translateX(calc(-100% - 10px))" : "";
+    caption.innerHTML = stamp ? esc(when(stamp)) + " <b>" + esc(sample ? "Selected sample" : event.title) + "</b>" : "";
+        const labels = $("#chartTicks");
     const points = state.metrics;
     if (points.length > 1) {
       const start = new Date(points[0].captured_at), end = new Date(points.at(-1).captured_at);
@@ -379,39 +414,53 @@
     requestAnimationFrame(drawChart);
   }
   function renderLanes() {
-    let names = state.containers.filter(item => (item.state || item.status || "running").toLowerCase().includes("run")).map(item => item.name || item.id);
-    if (!names.length) names = state.probes.map(item => item.name);
-    if (!names.length) names = ["Forgejo", "OppositeBadge", "Transcriber"];
+    let names = containerServices().filter(item => item.state !== "down" && item.state !== "exited").map(item => item.name);
+    if (!names.length && state.preview) names = ["Code Forge", "Badge API", "Media Worker"];
+    if (!names.length) { $("#serviceLanes").innerHTML = `<p class="empty-state">No service activity recorded in this range.</p>`; return; }
     const count = Math.min(names.length, 8);
-    $("#serviceLanes").innerHTML = names.slice(0, count).map((name, index) => `<div class="service-lane"><span class="lane-name">${esc(name)}</span><span class="lane-track" data-service="${esc(name)}"><i class="lane-marker"></i><i class="lane-event" style="left:${61.7 + index * .2}%"></i></span></div>`).join("");
+    $("#serviceLanes").innerHTML = names.slice(0,count).map(name => {
+      const events = state.changes.filter(entry => entry.metadata?.name === name || entry.title?.toLowerCase().includes(name.toLowerCase()) || (state.preview && entry.category==="system"));
+      const marks = events.map(entry => {
+        const pos = fraction(entry.created_at);
+        return pos >= 0 && pos <= 1 ? '<i class="lane-marker" title="'+esc(entry.title)+'" style="left:'+pos*100+'%"></i>' : "";
+      }).join("");
+      return '<div class="service-lane"><span class="lane-name" title="'+esc(name)+'">'+esc(name)+'</span><span class="lane-track">'+marks+'</span></div>';
+    }).join("");
   }
   function renderSequence() {
     const entries = state.journal.slice(-7);
-    const fallback = [
+    const fallback = state.preview ? [
       { timestamp: new Date(Date.now() - 19000).toISOString(), unit: "kernel", message: "Initiating system reboot (SIGTERM, graceful)." },
-      { timestamp: new Date(Date.now() - 1000).toISOString(), unit: "systemd", message: "Stopping 3 services (forgejo, oppositebadge, transcriber)." },
+      { timestamp: new Date(Date.now() - 1000).toISOString(), unit: "systemd", message: "Stopping 3 services (code-forge, badge-api, media-worker)." },
       { timestamp: new Date(Date.now() - 500).toISOString(), unit: "systemd", message: "System rebooted successfully (boot ID 4f2a9e3c)." }
-    ];
+    ] : [];
     const rows = entries.length ? entries : fallback;
     $("#sequenceSection h2").textContent = state.demo === "reboots" || (!state.demo && rows.some(item => /reboot|boot/i.test(item.message || ""))) ? "Boot sequence" : "Latest journal";
-    $("#sequenceList").innerHTML = rows.map(item => `<div class="sequence-row" data-evidence="${esc(item.id || slug(item.message))}"><time class="sequence-time">${esc(when(item.timestamp))}</time><span class="sequence-source">${esc(item.unit || item.source || "systemd")}</span><span class="sequence-message">${esc(item.message || item.description || "Recorded event")}</span><button class="evidence-link">View evidence ↗</button></div>`).join("");
+    $("#sequenceList").innerHTML = rows.length ? rows.map(item => `<div class="sequence-row" data-evidence="${esc(item.id || slug(item.message))}"><time class="sequence-time">${esc(when(item.timestamp))}</time><span class="sequence-source">${esc(item.unit || item.source || "systemd")}</span><span class="sequence-message">${esc(item.message || item.description || "Recorded event")}</span><button class="evidence-link">View evidence ↗</button></div>`).join("") : `<p class="empty-state">No journal entries recorded in this range.</p>`;
   }
   function containerServices() {
-    const fromContainers = state.containers.map(item => ({ id: item.id, name: item.name || item.id, image: item.image, state: item.state || item.status || "running", cpu: item.cpu_percent, memory: item.memory_used_bytes, memoryLimit: item.memory_limit_bytes, updated_at: item.updated_at || item.created_at }));
-    if (fromContainers.length) return fromContainers;
-    return (state.probes.length ? state.probes : ["Forgejo", "OppositeBadge", "Transcriber"].map((name, i) => ({ id: String(i), name, status: "up", latency_ms: [34, 21, 58][i] }))).map(item => ({ id: item.id, name: item.name, image: item.target || item.image || "local service", state: item.state || item.status || "up", cpu: item.cpu_percent, memory: item.memory_used_bytes, memoryLimit: item.memory_limit_bytes, latency: item.latency_ms, updated_at: item.checked_at || item.updated_at }));
-  }
-  function miniSpark(index) {
-    const values = Array.from({ length: 20 }, (_, i) => 2 + Math.abs(Math.sin((index + 2) * i * .69) * 9) + Math.abs(Math.sin(i * .21 + index) * 6));
-    return `<svg class="service-spark" viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><polyline fill="none" stroke="currentColor" stroke-width="1" points="${values.map((value, i) => `${i * (100 / (values.length - 1))},${22 - value}`).join(" ")}"/></svg>`;
+    const sameService = (left, right) => slug(left) === slug(right) || slug(left).includes(slug(right)) || slug(right).includes(slug(left));
+    const containers = state.containers.map(item => {
+      const name = item.name || item.id;
+      const probe = state.probes.find(candidate => {
+        const probeName = String(candidate.name || candidate.target || "");
+        return sameService(probeName, name);
+      });
+      return { id: item.id, name, image: item.image, state: (probe?.status === "down" ? "down" : item.state || item.status || "running"), probeStatus: probe?.status, latency: probe?.latency_ms, cpu: item.cpu_percent, memory: item.memory_used_bytes, memoryLimit: item.memory_limit_bytes, updated_at: item.updated_at || item.created_at };
+    });
+    const unmatchedProbes = state.probes.filter(probe => !containers.some(item => sameService(item.name, probe.name || probe.target))).map(item => ({ id: item.id, name: item.name, image: item.target || item.type || "Health probe", state: item.status, probeStatus: item.status, latency: item.latency_ms, updated_at: item.checked_at }));
+    if (containers.length || unmatchedProbes.length) return [...containers, ...unmatchedProbes];
+    return state.preview ? ["Code Forge", "Badge API", "Media Worker"].map((name, index) => ({ id: String(index), name, image: "local service", state: "running", cpu: [2.1, .7, 4.3][index], memory: [.34, .21, .83][index] * GiB })) : [];
   }
   function renderServices() {
     const services = containerServices();
     $("#serviceMeta").textContent = `${services.length} services tracked`;
-    const header = `<div class="service-row header"><span>Service</span><span>State</span><span>CPU</span><span>Memory</span><span>24h activity</span></div>`;
+    if (!services.length) { $("#serviceTable").innerHTML = `<p class="empty-state">No containers or health probes have reported for this host yet.</p>`; renderLanes(); return; }
+    const header = `<div class="service-row header"><span>Service</span><span>State</span><span>CPU</span><span>Memory</span><span>Recent changes</span></div>`;
     $("#serviceTable").innerHTML = header + services.map((item, index) => {
       const active = String(item.state || "").toLowerCase().includes("run") || item.state === "up";
-      return `<div class="service-row"><div class="service-name-cell"><span class="status-dot ${active ? "" : "down"}"></span><div><strong>${esc(item.name)}</strong><span>${esc(item.image || "Tracked process")}</span></div></div><span class="small-status"><i class="status-dot ${active ? "" : "down"}"></i>${active ? "Running" : esc(item.state || "Unknown")}</span><span class="service-value">${item.cpu == null ? (item.latency != null ? `${Math.round(item.latency)} ms` : "—") : `${Number(item.cpu).toFixed(1)}%`}</span><span class="service-value">${item.memory ? fmtBytes(item.memory) : "—"}</span>${miniSpark(index)}</div>`;
+      const statusText = item.probeStatus ? `Probe ${item.probeStatus}` : active ? "Running" : (item.state || "Unknown");
+      return `<div class="service-row"><div class="service-name-cell"><span class="status-dot ${active ? "" : "down"}"></span><div><strong>${esc(item.name)}</strong><span>${esc(item.image || "Tracked process")}</span></div></div><span class="small-status"><i class="status-dot ${active ? "" : "down"}"></i>${esc(statusText)}</span><span class="service-value">${item.cpu == null ? (item.latency != null ? `${Math.round(item.latency)} ms` : "—") : `${Number(item.cpu).toFixed(1)}%`}</span><span class="service-value">${item.memory ? fmtBytes(item.memory) : "—"}</span><span>${state.changes.filter(c => c.metadata?.name === item.name || c.title?.includes(item.name)).length}</span></div>`;
     }).join("");
     renderLanes();
   }
@@ -445,8 +494,17 @@
     });
     $("#timelineBoard").innerHTML = [...grouped.entries()].map(([label, group]) => `<div class="timeline-day"><div class="timeline-day-label">${esc(label.toUpperCase())}</div><div class="timeline-events">${group.map(item => `<div class="timeline-event ${item.kind === "incident" ? "is-incident" : ""}" data-evidence="${esc(item.id || slug(item.title))}"><time>${esc(when(item.time || eventTime(item)))}</time><strong>${esc(item.title || item.unit || "Recorded event")}</strong><p>${esc(item.description || "")}</p></div>`).join("")}</div></div>`).join("");
   }
+  function renderModels() {
+    const options = state.models.length ? state.models : [{ id: "default", name: "Default model" }];
+    if (!options.some(model => model.id === state.modelId)) state.modelId = options[0].id;
+    $("#modelSelect").innerHTML = options.map(model => `<option value="${esc(model.id)}">${esc(model.name)}</option>`).join("");
+    $("#modelSelect").value = state.modelId;
+  }
   function renderAll() {
-    renderHost(); renderChart(); renderSequence(); renderServices(); renderChanges(); renderIncidents(); renderTimeline();
+    renderHost(); renderChart(); renderSequence(); renderServices(); renderChanges(); renderIncidents(); renderTimeline(); renderModels();
+    $("#editToken").disabled = state.preview;
+    $("#editToken").textContent = state.preview ? "Demo" : "Edit";
+    if (state.preview) $("#tokenEditor").hidden = true;
     $$('[data-view-panel]').forEach(panel => panel.classList.toggle("is-visible", panel.dataset.viewPanel === state.view));
     $$(".nav-link").forEach(button => button.classList.toggle("is-active", button.dataset.view === state.view));
   }
@@ -482,21 +540,30 @@
       const rows = [["captured_at", "cpu_percent", "memory_used_bytes", "memory_total_bytes", "disk_used_bytes", "disk_total_bytes", "container_count"], ...state.metrics.map(item => [item.captured_at, item.cpu_percent, item.memory_used_bytes, item.memory_total_bytes, item.disk_used_bytes, item.disk_total_bytes, item.container_count])];
       const csv = rows.map(row => row.map(value => `"${String(value ?? "").replace(/"/g, '""')}"`).join(",")).join("\n");
       download(`blackbox-${slug(state.host?.name || state.host?.hostname)}-metrics.csv`, csv, "text/csv;charset=utf-8");
+    } else if (format === "markdown") {
+      const host = state.host?.name || state.host?.hostname || "Recorder";
+      const changes = state.changes.slice().sort((a, b) => new Date(b.created_at || b.timestamp) - new Date(a.created_at || a.timestamp)).map(item => `- **${when(item.created_at || item.timestamp, { date: true })} — ${item.title || item.category || "Recorded change"}** (${item.category || item.source || "system"})\n  ${item.description || ""}`).join("\n");
+      const incidents = state.incidents.map(item => `- **${item.title || "Incident"}** — ${item.status || "open"}; started ${when(item.started_at, { date: true })}. ${item.description || ""}`).join("\n");
+      const journal = state.journal.slice(-40).map(item => `- ${when(item.timestamp, { date: true })} · ${item.unit || "system"}: ${item.message || ""}`).join("\n");
+      const body = `# Blackbox recorder report\n\nHost: ${host}\nStatus: ${state.host?.status || "unknown"}\nTime range: ${state.range}\nExported: ${new Date().toISOString()}\n\n## Current metrics\n\n- CPU: ${state.host?.cpu_percent ?? "—"}%\n- Memory: ${fmtBytes(state.host?.memory_used_bytes)} / ${fmtBytes(state.host?.memory_total_bytes)}\n- Disk: ${fmtBytes(state.host?.disk_used_bytes)} / ${fmtBytes(state.host?.disk_total_bytes)}\n- Containers: ${state.host?.container_count ?? 0}\n\n## Changes\n\n${changes || "No changes recorded."}\n\n## Incidents\n\n${incidents || "No incidents recorded."}\n\n## Journal\n\n${journal || "No journal entries recorded."}\n`;
+      download(`blackbox-${slug(host)}-report.md`, body, "text/markdown;charset=utf-8");
+    } else if (format === "pdf") {
+      window.print();
     } else download(`blackbox-${slug(state.host?.name || state.host?.hostname)}-export.json`, JSON.stringify(base, null, 2), "application/json");
   }
   function answerForDemo(question) {
     const kind = state.demo || "reboots";
-    if (kind === "deployments") return "Three changes were recorded: Forgejo 1.21.4, Transcriber 2.8.0, and a Caddy config reload. Each container passed its health check after the change. The kernel package update is still marked reboot pending.";
-    if (kind === "memory") return "Morrow’s memory climbed past 80% as the Transcriber worker grew to about 4.3 GB. Swap activity followed for six minutes. The host stayed responsive, but the memory threshold incident is still open.";
+    if (kind === "deployments") return "Three changes were recorded: Code Forge 4.2, Media Worker 2.8.0, and an Edge Proxy config reload. Each container passed its health check after the change. The kernel package update is still marked reboot pending.";
+    if (kind === "memory") return "Morrow’s memory climbed past 80% as the Media Worker grew to about 4.3 GB. Swap activity followed for six minutes. The host stayed responsive, but the memory threshold incident is still open.";
     if (kind === "outages") return "Northstar stopped sending heartbeats and its HTTPS probe timed out. The recorder observed a seven minute interruption before the host returned and all three containers reported healthy. A response time alert is still open.";
-    return "Loki received a graceful reboot signal at 06:44. systemd stopped Forgejo, OppositeBadge, and Transcriber, then reported the new boot ID about 67 seconds later. All three services returned and the incident is resolved.";
+    return "Loki received a graceful reboot signal at 06:44. systemd stopped Code Forge, Badge API, and Media Worker, then reported the new boot ID about 67 seconds later. All three services returned and the incident is resolved.";
   }
   async function ask(question) {
     const messages = $("#chatMessages");
     const user = document.createElement("div"); user.className = "user-message"; user.textContent = question; messages.append(user);
     const pending = document.createElement("div"); pending.className = "assistant-message"; pending.textContent = "Reading the recorder…"; messages.append(pending); messages.scrollTop = messages.scrollHeight;
     try {
-      const result = state.preview ? { answer: answerForDemo(question) } : await api("/ai/ask", { method: "POST", body: JSON.stringify({ question, context: { host: state.host, range: state.range, changes: state.changes.slice(-12), incidents: state.incidents, metrics: state.metrics.slice(-24) } }) });
+      const result = state.preview ? { answer: answerForDemo(question) } : await api("/ai/ask", { method: "POST", body: JSON.stringify({ question, host_id: state.hostId, model: state.modelId }) });
       pending.textContent = result.answer || result.message || "I couldn't find enough recorder context to answer that.";
     } catch (error) {
       pending.textContent = error.status === 401 || error.status === 403 ? "Connect your recorder token from Settings, then ask again." : "The assistant is unavailable right now. The recorder data on this page is still available.";
@@ -514,16 +581,19 @@
     $("#shade").addEventListener("click", closeDrawers);
     $$('[data-close]').forEach(button => button.addEventListener("click", closeDrawers));
     $("#hideOnboarding").addEventListener("click", () => { $("#onboarding").hidden = true; localStorage.setItem("blackbox_onboarding_hidden", "1"); });
-    if (localStorage.getItem("blackbox_onboarding_hidden")) $("#onboarding").hidden = true;
+    if (state.demo || state.token || localStorage.getItem("blackbox_onboarding_hidden")) $("#onboarding").hidden = true;
     $("#darkToggle").checked = localStorage.getItem("blackbox_dark") === "1";
     document.body.classList.toggle("dark", $("#darkToggle").checked);
     $("#darkToggle").addEventListener("change", event => { document.body.classList.toggle("dark", event.target.checked); localStorage.setItem("blackbox_dark", event.target.checked ? "1" : "0"); requestAnimationFrame(drawChart); });
-    $("#editToken").addEventListener("click", () => { $("#tokenEditor").hidden = !$("#tokenEditor").hidden; $("#settingsToken").value = state.token; $("#settingsToken").focus(); });
-    $("#saveToken").addEventListener("click", async () => { setToken($("#settingsToken").value); closeDrawers(); if (!state.preview) await loadLive(); });
+    $("#editToken").addEventListener("click", () => { if (state.preview) return; $("#tokenEditor").hidden = !$("#tokenEditor").hidden; $("#settingsToken").value = state.token; $("#settingsToken").focus(); });
+    $("#saveToken").addEventListener("click", async () => { if (!setToken($("#settingsToken").value)) return; closeDrawers(); await loadLive(); });
     $("#clearToken").addEventListener("click", () => { $("#settingsToken").value = ""; setToken(""); });
-    $("#tokenForm").addEventListener("submit", async event => { event.preventDefault(); setToken($("#tokenInput").value); if (!params.has("demo")) await loadLive(); });
-    $("#exportButton").addEventListener("click", () => exportData("json"));
+    $("#tokenForm").addEventListener("submit", async event => { event.preventDefault(); if (!setToken($("#tokenInput").value)) return; $("#tokenInput").value = ""; await loadLive(); });
+    $("#exportButton").addEventListener("click", () => { const menu = $("#exportMenu"); menu.hidden = !menu.hidden; $("#exportButton").setAttribute("aria-expanded", String(!menu.hidden)); });
+    $("#exportMenu").addEventListener("click", event => { const button = event.target.closest("button[data-export]"); if (!button) return; $("#exportMenu").hidden = true; $("#exportButton").setAttribute("aria-expanded", "false"); exportData(button.dataset.export); });
+    document.addEventListener("click", event => { if (!event.target.closest(".export-wrap")) { $("#exportMenu").hidden = true; $("#exportButton").setAttribute("aria-expanded", "false"); } });
     $("#timelineExport").addEventListener("click", () => exportData("csv"));
+    $("#modelSelect").addEventListener("change", event => { state.modelId = event.target.value; });
     $("#replayIncident").addEventListener("click", () => { navigate("timeline"); showToast("Incident replay positioned on the timeline"); });
     $("#openAllEvents").addEventListener("click", () => navigate("timeline"));
     $("#evidenceReplay").addEventListener("click", () => { closeDrawers(); navigate("timeline"); });
@@ -537,5 +607,9 @@
   setupEvents();
   $("#rangeSelect").value = state.range;
   setupChartInteraction();
-  if (state.demo) applyFixture(state.demo); else loadLive();
+  if (state.demo) applyFixture(state.demo); else {
+    if (!state.token) setAuthNotice(true);
+    loadLive();
+    window.setInterval(() => { if (!document.hidden && !state.preview) loadLive(); }, 10000);
+  }
 })();

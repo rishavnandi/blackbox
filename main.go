@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"syscall"
 	"time"
 )
 
@@ -19,10 +20,11 @@ func main() {
 	defer store.close()
 
 	collector := NewCollector(cfg, store)
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	go collector.Run(ctx)
 	go watchExtras(ctx, store, collector.LocalHostID())
+	go reportHost(ctx, store, collector.LocalHostID())
 
 	handler := NewServer(cfg, store, collector)
 	server := &http.Server{

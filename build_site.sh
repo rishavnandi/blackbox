@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+mkdir -p public/demo
+cp site/*.html site/*.js site/*.css site/recorder.png public/
+cp -R site/fonts public/
+cp -R web/. public/demo/
+# The public demo must never try to authenticate to a private installation.
+sed 's/? params.get("demo") : null;/? params.get("demo") : "reboots";/' web/app.js >public/demo/app.js

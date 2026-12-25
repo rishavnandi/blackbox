@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="site/recorder.webp" alt="Blackbox flight recorder illustration" width="136" />
+<img src="docs/screenshots/logo-badge.png" alt="Blackbox flight recorder illustration" width="128" />
 
 # Blackbox
 

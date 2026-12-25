@@ -1,5 +1,5 @@
 (() => {
-  let mode = "system";
+  let mode = "dark";
   try {
     const saved = localStorage.getItem("blackbox_theme");
     const legacy = localStorage.getItem("blackbox_dark");
@@ -13,5 +13,5 @@
   document.documentElement.dataset.theme = mode;
   document.documentElement.style.colorScheme = dark ? "dark" : "light";
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.content = dark ? "#171715" : "#f6f4ee";
+  if (meta) meta.content = dark ? "#000000" : "#f6f4ee";
 })();

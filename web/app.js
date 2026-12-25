@@ -101,7 +101,7 @@
     const dark = mode === "dark" || (mode === "system" && appearanceQuery.matches);
     document.documentElement.style.colorScheme = dark ? "dark" : "light";
     const themeColor = $("meta[name='theme-color']");
-    if (themeColor) themeColor.content = dark ? "#171715" : "#f6f4ee";
+    if (themeColor) themeColor.content = dark ? "#000000" : "#f6f4ee";
     $$('input[name="appearance"]').forEach(input => { input.checked = input.value === mode; });
     if (persist) {
       try {
@@ -139,7 +139,10 @@
     if (options.body && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
     const response = await fetch(`${apiBase}/api/v1${path}`, { ...options, headers, credentials: "same-origin" });
     if (response.status === 401 || response.status === 403) { state.authError = true; setAuthNotice(true); }
-    if (!response.ok) throw Object.assign(new Error(`Recorder returned ${response.status}`), { status: response.status });
+    if (!response.ok) {
+      const body = await response.json().catch(() => ({}));
+      throw Object.assign(new Error(typeof body.error === "string" ? body.error : `Recorder returned ${response.status}`), {status: response.status});
+    }
     return response.json();
   }
   function listEnvelope(value) { return Array.isArray(value) ? value : Array.isArray(value?.items) ? value.items : []; }
@@ -228,6 +231,30 @@
     const subset = list.filter(x => !hostId || !x.host_id || x.host_id === hostId);
     return subset.sort((a, b) => new Date(a.captured_at || 0) - new Date(b.captured_at || 0)).at(-1) || null;
   }
+  let discoveryVersion = 0;
+  async function discoverModels(force = false) {
+    if (state.preview || !state.token || (!force && Date.now() < state.nextDiscovery)) return;
+    const version = ++discoveryVersion;
+    state.nextDiscovery = Date.now() + 60000;
+    state.discovering = true;
+    try {
+      const modelsResult = await api("/ai/models");
+      if (version !== discoveryVersion) return;
+      state.ggufEnabled = Boolean(modelsResult?.gguf_enabled);
+      state.models = Array.isArray(modelsResult?.models) ? modelsResult.models : listEnvelope(modelsResult);
+      state.models = state.models.map(model => typeof model === "string" ? { id: model, name: model } : { id: model.id || model.name || "default", name: model.name || model.id || "Default model" });
+    } catch {
+      if (version !== discoveryVersion) return;
+      state.nextDiscovery = Date.now() + 10000;
+      state.models = [];
+      state.ggufEnabled = false;
+    } finally {
+      if (version === discoveryVersion) {
+        state.discovering = false;
+        renderModels();
+      }
+    }
+  }
   async function loadLive() {
     if (state.loading) { state.refreshAgain = true; return; }
     state.loading = true;
@@ -244,12 +271,13 @@
         state.hosts = [];
         state.host = normalizeHost({ id: state.hostId, name: "Recorder" });
       }
+      void discoverModels();
       const hostQuery = encodeURIComponent(state.hostId);
-      const [metricsResult, changesResult, incidentsResult, probesResult, alertsResult, journalResult, containersResult, modelsResult] = await Promise.all([
+      const [metricsResult, changesResult, incidentsResult, probesResult, alertsResult, journalResult, containersResult] = await Promise.all([
         api(`/metrics?host=${hostQuery}&range=${encodeURIComponent(state.range)}`).catch(() => null),
         api(`/changes?host=${hostQuery}&limit=120`).catch(() => null), api(`/incidents?status=all&limit=120`).catch(() => null),
         api("/probes").catch(() => null), api("/alerts").catch(() => null), api(`/journal?host=${hostQuery}&limit=120`).catch(() => null),
-        api("/containers").catch(() => null), api("/ai/models").catch(() => null)
+        api("/containers").catch(() => null)
       ]);
       state.summary = summaryResult || {};
       state.metrics = listEnvelope(metricsResult).sort((a, b) => new Date(a.captured_at) - new Date(b.captured_at));
@@ -259,8 +287,6 @@
       state.alerts = listEnvelope(alertsResult).filter(item => !item.host_id || item.host_id === state.hostId);
       state.journal = listEnvelope(journalResult).sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
       state.containers = listEnvelope(containersResult).filter(item => !item.host_id || item.host_id === state.hostId);
-      state.models = Array.isArray(modelsResult?.models) ? modelsResult.models : listEnvelope(modelsResult);
-      state.models = state.models.map(model => typeof model === "string" ? { id: model, name: model } : { id: model.id || model.name || "default", name: model.name || model.id || "Default model" });
       if (!state.host) state.host = normalizeHost(state.hosts[0]) || normalizeHost({ id: state.hostId, name: "Recorder" });
       state.demo = null;
       state.preview = false;
@@ -335,9 +361,9 @@
     const ctx = canvas.getContext("2d");
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     const width = box.width, height = box.height, left = 43, right = 1, top = 7, bottom = 4, plotW = width - left - right, plotH = height - top - bottom;
-    const css = getComputedStyle(document.body), ink = css.getPropertyValue("--ink").trim(), grid = css.getPropertyValue("--line").trim(), accent = css.getPropertyValue("--accent").trim();
+    const css = getComputedStyle(document.body), grid = css.getPropertyValue("--line").trim(), accent = css.getPropertyValue("--accent").trim(), accentRgb = css.getPropertyValue("--accent-rgb").trim() || "236, 49, 31";
     ctx.clearRect(0, 0, width, height);
-    ctx.font = '10px "SFMono-Regular", Consolas, monospace';
+    ctx.font = '11px "DM Mono", "SFMono-Regular", Consolas, monospace';
     ctx.textAlign = "right";
     ctx.textBaseline = "middle";
     for (let index = 0; index <= 4; index++) {
@@ -349,14 +375,31 @@
     const rows = state.metrics;
     if (!rows.length) { canvas._plot = null; return; }
     const max = chartMax();
+    const pointAt = point => ({
+      x: left + fraction(point.captured_at) * plotW,
+      y: top + plotH * (1 - Math.min(max, Math.max(0, toChartValue(point))) / max)
+    });
+    const first = pointAt(rows[0]), last = pointAt(rows.at(-1));
+    ctx.beginPath();
+    ctx.moveTo(first.x, top + plotH);
+    ctx.lineTo(first.x, first.y);
+    rows.slice(1).forEach(point => {
+      const { x, y } = pointAt(point);
+      ctx.lineTo(x, y);
+    });
+    ctx.lineTo(last.x, top + plotH);
+    ctx.closePath();
+    const area = ctx.createLinearGradient(0, top, 0, top + plotH);
+    area.addColorStop(0, `rgba(${accentRgb}, .15)`);
+    area.addColorStop(1, `rgba(${accentRgb}, 0)`);
+    ctx.fillStyle = area;
+    ctx.fill();
     ctx.beginPath();
     rows.forEach((point, index) => {
-      const x = left + fraction(point.captured_at) * plotW;
-      const v = Math.min(max, Math.max(0, toChartValue(point)));
-      const y = top + plotH * (1 - v / max);
+      const { x, y } = pointAt(point);
       if (!index || (fraction(point.captured_at) - fraction(rows[index-1].captured_at)) * rows.length > 3) ctx.moveTo(x, y); else ctx.lineTo(x, y);
     });
-    ctx.strokeStyle = ink; ctx.lineWidth = 1.25; ctx.lineJoin = "round"; ctx.lineCap = "round"; ctx.stroke();
+    ctx.strokeStyle = accent; ctx.lineWidth = 1.8; ctx.lineJoin = "round"; ctx.lineCap = "round"; ctx.stroke();
     if (state.selectedPoint != null && state.selectedPoint < rows.length) {
       const x = left + fraction(rows[state.selectedPoint].captured_at) * plotW;
       ctx.beginPath(); ctx.arc(x, top + plotH * (1 - Math.min(max, toChartValue(rows[state.selectedPoint])) / max), 3.1, 0, Math.PI * 2); ctx.fillStyle = accent; ctx.fill();
@@ -365,6 +408,20 @@
   }
   function setupChartInteraction() {
     const canvas = $("#metricsChart");
+    const cursor = document.createElement("span");
+    cursor.className = "chart-cursor";
+    cursor.hidden = true;
+    canvas.after(cursor);
+    const controls = $(".chart-controls");
+    function positionSelection() {
+      const active = controls.querySelector(".selected");
+      if (!active || !controls.offsetWidth) return;
+      controls.style.setProperty("--offset", active.offsetLeft + "px");
+      controls.style.setProperty("--segment", active.offsetWidth + "px");
+    }
+    controls.querySelectorAll("button").forEach(item=>item.setAttribute("aria-pressed",item.classList.contains("selected")));
+    new ResizeObserver(positionSelection).observe(controls);
+    controls.addEventListener("click",positionSelection);
     canvas.addEventListener("keydown", event => {
       if (!state.metrics.length || !["Escape","ArrowLeft","ArrowRight"].includes(event.key)) return;
       event.preventDefault();
@@ -380,11 +437,20 @@
       const point = state.metrics[index];
       const tooltip = $("#chartTooltip");
       tooltip.textContent = when(point.captured_at, {date:state.range==="7d"}) + " · " + sampleLabel(point);
+      const sampleX = plot.left + fraction(point.captured_at) * plot.plotW;
+      const sampleY = plot.top + plot.plotH * (1-Math.min(1,Math.max(0,toChartValue(point)/plot.max)));
+      cursor.hidden = false;
+      cursor.style.transform = "translateX(" + sampleX + "px)";
+      cursor.style.setProperty("--ordinate",sampleY+"px");
       tooltip.style.display = "block";
       tooltip.style.left = `${Math.max(3, Math.min(rect.width - tooltip.offsetWidth - 3, x + 9))}px`;
       tooltip.style.top = `${Math.max(4, event.clientY - rect.top - 33)}px`;
     });
-    canvas.addEventListener("pointerleave", () => { $("#chartTooltip").style.display = "none"; });
+    const clearCursor = () => {cursor.hidden = true; $("#chartTooltip").style.display = "none";};
+    canvas.addEventListener("pointerleave",clearCursor);
+    canvas.addEventListener("pointercancel",clearCursor);
+    canvas.addEventListener("keydown",clearCursor);
+    canvas.addEventListener("click",clearCursor);
     canvas.addEventListener("click", event => {
       if (!state.metrics.length || !canvas._plot) return;
       const plot = canvas._plot, rect = canvas.getBoundingClientRect();
@@ -416,9 +482,18 @@
     $("#previewPill").hidden = !state.preview;
     if (state.fallback) $("#previewPill").textContent = "Local preview"; else $("#previewPill").textContent = "Demo";
     const hosts = state.hosts.length ? state.hosts : [host];
-    $("#hostSelect").innerHTML = hosts.map(item => `<option value="${esc(item.id)}">${esc(item.name || item.hostname || item.id)}</option>`).join("");
-    $("#hostSelect").value = state.hostId;
-    $("#hostSelect").hidden = hosts.length < 2;
+    const hostSelect = $("#hostSelect");
+    if (state.preview) {
+      const cases = {deployments:"Deployments",reboots:"Reboot",memory:"Memory spike",outages:"Outage"};
+      hostSelect.replaceChildren(...Object.entries(cases).map(([key,title])=>new Option(title,key)));
+      hostSelect.value = state.demo;
+      hostSelect.setAttribute("aria-label", "Sample recording");
+      hostSelect.hidden = false;
+    } else {
+      hostSelect.replaceChildren(...hosts.map(item=>new Option(item.name || item.hostname || item.id,item.id)));
+      hostSelect.value = state.hostId;
+      hostSelect.hidden = hosts.length < 2;
+    }
     const latest = latestMetric(state.metrics, state.hostId) || {};
     const cpu = Number(latest.cpu_percent ?? host.cpu_percent ?? state.summary?.cpu_percent ?? 0);
     const memoryUsed = latest.memory_used_bytes ?? host.memory_used_bytes ?? state.summary?.memory_used_bytes ?? 0;
@@ -548,14 +623,8 @@
     });
     $("#timelineBoard").innerHTML = [...grouped.entries()].map(([label, group]) => `<div class="timeline-day"><div class="timeline-day-label">${esc(label.toUpperCase())}</div><div class="timeline-events">${group.map(item => `<div role="button" tabindex="0" class="timeline-event ${item.kind === "incident" ? "is-incident" : ""}" data-evidence="${item.kind}:${esc(item.id || slug(item.title))}"><time>${esc(when(item.time || eventTime(item)))}</time><strong>${esc(item.title || item.unit || "Recorded event")}</strong><p>${esc(item.description || "")}</p></div>`).join("")}</div></div>`).join("");
   }
-  function renderModels() {
-    $(".ai-context-warning").textContent = state.preview ? "This demo uses recorded answers. No messages leave your browser." :
-      state.models.length ? "The model receives your question, system summary and selected event details. Keep secrets out of your question." : "Chat is offline. Check the chat profile on your server.";
-    const options = state.models.length ? state.models : [{ id: "default", name: "Default model" }];
-    if (!options.some(model => model.id === state.modelId)) state.modelId = options[0].id;
-    $("#modelSelect").innerHTML = options.map(model => `<option value="${esc(model.id)}">${esc(model.name)}</option>`).join("");
-    $("#modelSelect").value = state.modelId;
-  }
+  const modelLibrary = window.createModelLibrary({state, api, discoverModels});
+  function renderModels() { modelLibrary.render(); }
   function renderAll() {
     $$('[data-view-panel]').forEach(panel => panel.classList.toggle("is-visible", panel.dataset.viewPanel === state.view));
     renderHost();
@@ -616,30 +685,57 @@
     } else download(`blackbox-${slug(state.host?.name || state.host?.hostname)}-export.json`, JSON.stringify(base, null, 2), "application/json");
   }
   function answerForDemo(question) {
-    const kind = state.demo || "reboots";
-    if (kind === "deployments") return "Three changes were recorded: Code Forge 4.2, Media Worker 2.8.0, and an Edge Proxy config reload. Each container passed its health check after the change. The kernel package update is still marked reboot pending.";
-    if (kind === "memory") return "Morrow’s memory climbed past 80% as the Media Worker grew to about 4.3 GB. Swap activity followed for six minutes. The host stayed responsive, but the memory threshold incident is still open.";
-    if (kind === "outages") return "Northstar stopped sending heartbeats and its HTTPS probe timed out. The recorder observed a seven minute interruption before the host returned and all three containers reported healthy. A response time alert is still open.";
-    return "Loki received a graceful reboot signal at 06:44. systemd stopped Code Forge, Badge API, and Media Worker, then reported the new boot ID about 67 seconds later. All three services returned and the incident is resolved.";
+    if (/probe|failing|health/i.test(question)) {
+      const failed = state.probes.filter(probe => probe.status === "down");
+      return failed.length ? failed.map(probe => probe.name + " failed its latest " + probe.type.toUpperCase() + " check.").join(" ") :
+        "All " + state.probes.length + " probes are passing. " + state.probes.map(probe => probe.name + " responded in " + probe.latency_ms + " ms").join(", ") + ".";
+    }
+    if (/change|deploy|update/i.test(question)) return state.changes.slice(-3).reverse().map(change => when(change.created_at) + "  " + change.title).join("\n");
+    if (/container|running/i.test(question)) return state.containers.filter(c => c.state === "running").map(c => c.name).join(", ") + " are running.";
+    if (state.demo === "reboots") return "At " + when(state.journal[0].timestamp) + ", Loki began a graceful reboot. The kernel and systemd logs show three services stopping and a new boot ID 67 seconds later. All three services restarted.";
+    return [...state.incidents, ...state.changes.slice(0,2)].map(event=>event.description).join(" ");
   }
   async function ask(question) {
+    if (!modelLibrary.ready() || state.asking) return;
+    state.asking = true;
+    modelLibrary.render();
     const messages = $("#chatMessages");
     const user = document.createElement("div"); user.className = "user-message"; user.textContent = question; messages.append(user);
-    const pending = document.createElement("div"); pending.className = "assistant-message"; pending.textContent = "Reading the recorder…"; messages.append(pending); messages.scrollTop = messages.scrollHeight;
+    const pending = document.createElement("div"); pending.className = "assistant-message"; pending.dataset.pending = "true"; pending.textContent = "Reading the recorder…"; messages.append(pending); messages.scrollTop = messages.scrollHeight;
     try {
-      const result = state.preview ? { answer: answerForDemo(question) } : await api("/ai/ask", { method: "POST", body: JSON.stringify({ question, host_id: state.hostId, model: state.modelId }) });
+      const result = state.preview ? { answer: answerForDemo(question) } : await api("/ai/ask", { method: "POST", body: JSON.stringify({ question, host_id: state.hostId, model: state.modelId, cloud_opt_in: modelLibrary.consent() }) });
       pending.textContent = result.answer || result.message || "I couldn't find enough recorder context to answer that.";
     } catch (error) {
-      pending.textContent = error.status === 401 || error.status === 403 ? "Connect your recorder token from Settings, then ask again." : "The assistant is unavailable right now. The recorder data on this page is still available.";
+      pending.textContent = error.status === 401 || error.status === 403 ? "Connect your recorder token from Settings, then ask again." : error.status === 429 ? error.message : "No answer received. Check the model connection or try another model.";
     }
+    delete pending.dataset.pending;
+    state.asking = false;
+    modelLibrary.render();
     messages.scrollTop = messages.scrollHeight;
   }
   function setupEvents() {
     $$(".nav-link").forEach(button => button.addEventListener("click", () => navigate(button.dataset.view)));
     $("#mobileMenu").addEventListener("click", () => $(".primary-nav").classList.toggle("open"));
-    $("#hostSelect").addEventListener("change", event => { state.selectedPoint = null; state.hostId = event.target.value; if (!state.preview) loadLive(); else { state.host = state.hosts.find(host => host.id === state.hostId) || state.host; renderAll(); } });
+    $("#hostSelect").addEventListener("change", event => {
+      state.selectedPoint = null;
+      state.selectedEvent = null;
+      state.source = state.filter = "all";
+      $("#eventSearch").value = "";
+      $("#chatMessages").replaceChildren();
+      $("#chatQuestion").value = "";
+      if (state.preview) {
+        const sample = event.target.value;
+        const next = new URL(location.href);
+        next.searchParams.set("demo", sample);
+        history.replaceState(null, "", next);
+        applyFixture(sample);
+      } else {
+        state.hostId = event.target.value;
+        loadLive();
+      }
+    });
     $("#rangeSelect").addEventListener("change", event => { state.selectedPoint = null; state.range = event.target.value; if (state.preview) applyFixture(state.demo || "reboots", state.fallback); else loadLive(); });
-    $$(".chart-metric").forEach(button => button.addEventListener("click", () => { state.metric = button.dataset.metric; $$(".chart-metric").forEach(item => item.classList.toggle("selected", item === button)); renderChart(); }));
+    $$(".chart-metric").forEach(button => button.addEventListener("click", () => { state.metric = button.dataset.metric; $$(".chart-metric").forEach(item => {item.classList.toggle("selected", item === button); item.setAttribute("aria-pressed",item === button)}); renderChart(); }));
     $("#askOpen").addEventListener("click", () => showDrawer("chatDrawer"));
     $("#settingsButton").addEventListener("click", () => showDrawer("settingsDrawer"));
     $("#shade").addEventListener("click", closeDrawers);
@@ -656,7 +752,7 @@
     $("#timelineBoard").addEventListener("keydown", e => {
       if (e.target.matches("[data-evidence]") && ["Enter"," "].includes(e.key)) { e.preventDefault(); e.target.click(); }
     });
-    $("#modelSelect").addEventListener("change", event => { state.modelId = event.target.value; });
+
     $("#openAllEvents").addEventListener("click", () => navigate("timeline"));
     $("#evidenceReplay").addEventListener("click", () => { closeDrawers(); navigate("timeline"); });
     $("#changeFilters").addEventListener("click", event => { const button = event.target.closest("button[data-filter]"); if (!button) return; state.filter = button.dataset.filter; $$("#changeFilters button").forEach(item => item.classList.toggle("active", item === button)); renderChanges(); });
@@ -680,7 +776,12 @@
   setupEvents();
   $("#rangeSelect").value = state.range;
   setupChartInteraction();
-  if (state.demo) applyFixture(state.demo); else {
+  if (state.demo) {
+    applyFixture(state.demo);
+    const initialView = params.get("view");
+    if (["services","timeline","incidents","changes"].includes(initialView)) navigate(initialView);
+    if (initialView === "chat") showDrawer("chatDrawer");
+  } else {
     if (!state.token) { setAuthNotice(true); $("#view-overview").classList.remove("is-visible"); } else loadLive();
     window.setInterval(() => { if (!document.hidden && !state.preview && state.token) loadLive(); }, 10000);
   }

@@ -221,9 +221,10 @@ func (a serviceAPI) assistant(w http.ResponseWriter, r *http.Request, route stri
 	var body io.Reader
 	if route == "ai/ask" && r.Method == "POST" {
 		var input struct {
-			Question string
-			Model    string
-			HostID   string `json:"host_id"`
+			Question   string `json:"question"`
+			Model      string `json:"model"`
+			HostID     string `json:"host_id"`
+			CloudOptIn bool   `json:"cloud_opt_in"`
 		}
 		if json.NewDecoder(r.Body).Decode(&input) != nil || len(input.Question) > 4000 || strings.TrimSpace(input.Question) == "" {
 			sendJSON(w, 400, record{"error": "Question required"})
@@ -243,13 +244,34 @@ func (a serviceAPI) assistant(w http.ResponseWriter, r *http.Request, route stri
 			}
 			evidence[name] = rows
 		}
-		raw, _ := json.Marshal(record{"question": input.Question, "model": input.Model, "context": evidence})
+		raw, _ := json.Marshal(record{"question": input.Question, "model": input.Model, "cloud_opt_in": input.CloudOptIn, "context": evidence})
 		body = bytes.NewReader(raw)
-	} else if route != "ai/models" || r.Method != "GET" {
+	} else if (route == "ai/models" || route == "ai/gguf/search" || route == "ai/gguf/status") && r.Method == "GET" {
+		// GET requests are passed through below. Keep search parameters intact.
+	} else if route == "ai/gguf/import" && r.Method == "POST" {
+		var input struct {
+			URL  string `json:"url"`
+			Name string `json:"name"`
+		}
+		raw, err := io.ReadAll(io.LimitReader(r.Body, 8193))
+		if err != nil || len(raw) > 8192 {
+			sendJSON(w, 413, record{"error": "Import request too large"})
+			return
+		}
+		if json.Unmarshal(raw, &input) != nil || strings.TrimSpace(input.URL) == "" {
+			sendJSON(w, 400, record{"error": "Hugging Face GGUF URL required"})
+			return
+		}
+		clean, _ := json.Marshal(record{"url": input.URL, "name": input.Name})
+		body = bytes.NewReader(clean)
+	} else {
 		sendJSON(w, 404, record{"error": "Unknown assistant action"})
 		return
 	}
 	target := strings.TrimRight(a.cfg.AIURL, "/") + strings.TrimPrefix(route, "ai")
+	if r.URL.RawQuery != "" {
+		target += "?" + r.URL.RawQuery
+	}
 	req, err := http.NewRequestWithContext(r.Context(), r.Method, target, body)
 	if err == nil {
 		req.Header.Set("Content-Type", "application/json")

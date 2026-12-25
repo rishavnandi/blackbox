@@ -6,9 +6,12 @@
   <meta name="theme-color" content="#f6f4ee">
   <meta name="description" content="Blackbox — a self-hosted flight recorder for Linux and Docker.">
   <title>Blackbox — Host recorder</title>
+  <link rel="icon" href="./favicon.svg" type="image/svg+xml">
   <script src="./theme.js"></script>
   <link rel="stylesheet" href="./styles.css">
   <link rel="stylesheet" href="./interface.css">
+  <link rel="stylesheet" href="./models.css">
+  <script defer src="./models.js"></script>
   <script defer src="./app.js"></script>
 </head>
 <body>
@@ -120,12 +123,48 @@
   <aside class="chat-drawer" id="chatDrawer" role="dialog" aria-hidden="true" aria-labelledby="chatDrawerTitle" tabindex="-1">
     <div class="drawer-head"><div><h2 id="chatDrawerTitle">Ask Blackbox</h2></div><button class="close-button" data-close="chatDrawer" aria-label="Close assistant">×</button></div>
 
-    <div class="chat-context"><span class="status-dot"></span><span id="chatContext">Loki · last 24 hours</span></div>
-    <label class="model-picker"><span>Model</span><select id="modelSelect" aria-label="AI model"><option value="default">Default model</option></select></label>
-    <p class="ai-context-warning">AI receives your prompt with this host ID through the selected model. Keep secrets and personal data out of prompts.</p>
-    <div class="chat-messages" id="chatMessages" aria-live="polite"></div>
-    <form class="chat-form" id="chatForm"><textarea id="chatQuestion" rows="2" placeholder="Ask about this host…" required></textarea><button type="submit" aria-label="Send question">↑</button></form>
-    <div class="suggestion-row"><button data-question="Are any probes failing?">Are any probes failing?</button><button data-question="Summarize the latest changes">Summarize changes</button></div>
+    <section id="conversation">
+      <div class="chat-tools">
+        <span id="chatContext"></span>
+        <select id="modelSelect" aria-label="Chat model"></select>
+        <button id="libraryOpen" aria-controls="library">Models</button>
+      </div>
+      <div class="chat-messages" id="chatMessages" aria-live="polite"></div>
+      <div class="suggestion-row">
+        <h3>Where should we start?</h3>
+        <button data-question="What happened on this host?">Walk me through the incident <span>↗</span></button>
+        <button data-question="Are any probes failing?">Check for failing probes <span>↗</span></button>
+        <button data-question="Summarize the latest changes">Review recent changes <span>↗</span></button>
+      </div>
+      <form class="chat-form" id="chatForm">
+        <textarea id="chatQuestion" aria-label="Question" rows="2" maxlength="2000" placeholder="Ask about this host…" required></textarea>
+        <button type="submit" aria-label="Send question">↑</button>
+      </form>
+      <p class="ai-context-warning"></p>
+      <label id="cloudConsent" hidden><input type="checkbox"> Share this host’s context with OpenCode Zen</label>
+    </section>
+    <section id="library" hidden>
+      <button id="libraryBack">← Back to chat</button>
+      <h3>Available for chat</h3>
+      <div id="availableModels"></div>
+      <div id="hfBrowse">
+        <h4>Hugging Face</h4>
+        <form id="modelSearch">
+          <input aria-label="Search Hugging Face or paste a GGUF link" placeholder="Find a model or drop a GGUF link" maxlength="1024" required>
+          <button>Search</button>
+        </form>
+        <p id="searchHelp">Search public repositories or paste a link to a .gguf file.</p>
+        <div id="modelResults"></div>
+        <form id="confirmModel" hidden>
+          <strong id="fileName"></strong>
+          <label>Local name<input id="localName" required maxlength="50" pattern="[a-z0-9][a-z0-9._\-]*"></label>
+          <p>Only download models you trust and have permission to run. Check the model’s license and memory requirements first.</p>
+          <button>Download to host</button>
+        </form>
+        <progress id="importProgress" hidden></progress>
+        <p id="importState" role="status"></p>
+      </div>
+    </section>
   </aside>
 
   <aside class="settings-drawer" id="settingsDrawer" role="dialog" aria-hidden="true" aria-labelledby="settingsTitle" tabindex="-1">

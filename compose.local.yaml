@@ -4,6 +4,7 @@ services:
     environment:
       BLACKBOX_LOCAL_URL: http://ollama:11434/v1
       BLACKBOX_LOCAL_MODEL: qwen2.5:1.5b
+      BLACKBOX_OLLAMA_URL: http://ollama:11434
       MODEL_KEY: ""
   ollama:
     image: ollama/ollama:latest

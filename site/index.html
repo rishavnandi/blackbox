@@ -3,89 +3,135 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#f32a0b" />
-    <meta name="description" content="Blackbox is a self-hosted flight recorder for Linux and Docker. Rewind deployments, reboots, memory spikes, and outages." />
-    <title>Blackbox — keep the whole incident</title>
+    <meta name="theme-color" content="#e52a11" />
+    <meta name="description" content="Blackbox is a self-hosted flight recorder for Linux and Docker. Keep the metrics, service events, and journal around every incident." />
+    <title>Blackbox — host incident recorder</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="/styles.css" />
   </head>
   <body class="home-page">
     <main>
-      <section class="hero" id="top" aria-label="Blackbox flight recorder">
-        <header class="masthead masthead-on-red">
-          <a class="brand" href="/" aria-label="Blackbox home"><span class="brand-mark" aria-hidden="true"><i></i><i></i></span><span>Blackbox</span></a>
+      <section class="hero" id="top" aria-labelledby="hero-title">
+        <header class="masthead">
+          <a class="brand" href="#top" aria-label="Blackbox home">
+            <span class="brand-mark" aria-hidden="true"><i></i><i></i></span>
+            <span>Blackbox</span>
+          </a>
+          <p class="masthead-edition">Host recorder <span>·</span> BB—01</p>
           <nav class="hero-nav" aria-label="Main navigation">
-            <a href="https://github.com/rishavnandi/blackbox#readme" target="_blank" rel="noreferrer">Docs</a>
-            <a href="https://github.com/rishavnandi/blackbox" target="_blank" rel="noreferrer">GitHub</a>
+            <a href="#recording">Recording</a>
+            <a href="https://github.com/rishavnandi/blackbox#readme" target="_blank" rel="noreferrer">Manual <span aria-hidden="true">↗</span></a>
+            <a class="install-nav" href="#install">Install <span aria-hidden="true">↓</span></a>
           </nav>
-          <a class="install-nav" href="#install">Install <span aria-hidden="true">↗</span></a>
         </header>
 
-        <div class="hero-categories" aria-label="Choose an incident to replay">
-          <div class="index-row"><a class="category category-deployments" href="/demo/?demo=deployments"><span class="category-word">Deployments</span><sup>01</sup></a>
-          <span class="category-slash" aria-hidden="true">/</span>
-          <a class="category category-reboots" href="/demo/?demo=reboots"><span class="category-word">Reboots</span><sup>02</sup></a>
-          </div><div class="index-row"><a class="category category-memory" href="/demo/?demo=memory"><span class="category-word">Memory spikes</span><sup>03</sup></a>
-          <span class="category-slash category-slash-second" aria-hidden="true">/</span>
-          <a class="category category-outages" href="/demo/?demo=outages"><span class="category-word">Outages</span><sup>04</sup></a></div>
-        </div>
-
-        <img class="recorder-hero" src="/recorder.png" alt="A weathered black flight recorder with a glowing red recording light" />
-        <p class="hero-note">A self-hosted flight<br />recorder for Linux<br />and Docker.</p>
-        <div class="hero-replay"><span>Host reboot / 06:44 UTC</span><a href="/demo/?demo=reboots">Replay incident <span aria-hidden="true">↗</span></a></div>
-        <a class="hero-scroll" href="#timeline" aria-label="Scroll to the recording timeline"><span>Scroll to inspect</span><i></i></a>
-      </section>
-
-      <section class="timeline-section section-pad" id="timeline">
-        <div class="section-heading">
-          <div><p class="section-index">01 / The recording</p><h1>What happened<br /><em>before the reboot?</em></h1></div>
-          <p class="section-intro">Move along the chart to compare CPU usage, service restarts and journal entries on a sample host.</p>
-        </div>
-
-        <div class="recorder-ui">
-          <div class="ui-topbar">
-            <a class="brand brand-ui" href="/" aria-label="Blackbox overview"><span class="brand-mark" aria-hidden="true"><i></i><i></i></span><span>Blackbox</span></a>
-            <span class="recording-label">24-hour host recording</span>
-            <a class="ask-shortcut" href="#ask">Ask this recording <span aria-hidden="true">↗</span></a>
-          </div>
-          <div class="ui-content">
-            <div class="server-row"><div class="server-name"><span class="display-name">Loki</span><span class="live-divider"></span><span class="recording-status"><i></i>Recording</span></div><a class="range-chip" href="/demo/?demo=reboots">Explore dashboard ↗</a></div>
-            <div class="metric-strip" aria-label="System metrics"><div>CPU <strong data-metric="cpu">12%</strong></div><div>Memory <strong data-metric="memory">1.4 / 23 GB</strong></div><div>Disk <strong data-metric="disk">18 / 96 GB</strong></div><div>Containers <strong data-metric="containers">3 running</strong></div></div>
-            <div class="chart-wrap">
-              <div class="chart-y-axis"><span>100%</span><span>75%</span><span>50%</span><span>25%</span><span>0%</span></div>
-              <div class="chart-main">
-                <div class="chart-grid" aria-hidden="true"></div>
-                <svg class="metrics-chart" viewBox="0 0 1000 178" preserveAspectRatio="none" role="img" aria-label="CPU utilization over the last 24 hours"><path class="chart-area" d=""/><path class="chart-line" d=""/></svg>
-                <div class="chart-cursor" data-cursor><span>06:44</span></div>
-                <div class="chart-ticks"><span>18:00</span><span>21:00</span><span>00:00</span><span>03:00</span><span>06:00</span><span>06:44</span><span>09:00</span><span>12:00</span><span>15:00</span></div>
-              </div>
+        <div class="hero-stage">
+          <div class="hero-copy">
+            <p class="hero-kicker" id="hero-title"><span class="recording-light" aria-hidden="true"></span> Incident recording for Linux hosts</p>
+            <div class="hero-categories" aria-label="Choose an incident to replay">
+              <a class="category" href="/demo/?demo=deployments" data-incident="deployments" data-incident-copy="Inspect deployment changes" aria-label="Inspect deployment changes">
+                <span class="category-index">01</span><span class="category-word">Deployments<svg class="trace" aria-hidden="true" viewBox="0 0 100 32"><path pathLength="1" d="M1 24H22V18H28V23H39V7H57V22H74V15H82V24H99"/></svg></span><span class="category-arrow" aria-hidden="true">↗</span>
+              </a>
+              <a class="category" href="/demo/?demo=reboots" data-incident="reboots" data-incident-copy="Inspect a host reboot" aria-label="Inspect a host reboot">
+                <span class="category-index">02</span><span class="category-word">Reboots<svg class="trace" aria-hidden="true" viewBox="0 0 100 32"><path pathLength="1" d="M1 23L14 21 19 24 24 19 30 22 35 7 41 27H60L65 4 70 23 78 19 89 22 99 20"/></svg></span><span class="category-arrow" aria-hidden="true">↗</span>
+              </a>
+              <a class="category" href="/demo/?demo=memory" data-incident="memory" data-incident-copy="Inspect memory pressure" aria-label="Inspect memory pressure">
+                <span class="category-index">03</span><span class="category-word">Memory spikes<svg class="trace" aria-hidden="true" viewBox="0 0 100 32"><path pathLength="1" d="M1 27L11 25 13 23 28 23 32 18 42 19 45 13 53 15 58 12 66 11 70 4 78 5 80 26 99 24"/></svg></span><span class="category-arrow" aria-hidden="true">↗</span>
+              </a>
+              <a class="category" href="/demo/?demo=outages" data-incident="outages" data-incident-copy="Inspect an outage" aria-label="Inspect an outage">
+                <span class="category-index">04</span><span class="category-word">Outages<svg class="trace" aria-hidden="true" viewBox="0 0 100 32"><path pathLength="1" d="M1 10L14 9 18 6 22 10 35 9 36 26H62L64 6 69 12 80 9 92 11 99 8"/></svg></span><span class="category-arrow" aria-hidden="true">↗</span>
+              </a>
             </div>
-            <div class="service-lanes" aria-label="Recorded service activity"><div class="service-row"><span>Forgejo</span><div class="lane"><i class="event-hatch"></i></div></div><div class="service-row"><span>Badge API</span><div class="lane"><i class="event-hatch"></i></div></div><div class="service-row"><span>Transcriber</span><div class="lane"><i class="event-hatch"></i></div></div></div>
-            <div class="scrubber-block"><div class="scrubber-top"><label for="time-scrubber">Recording position</label><output id="scrubber-output">06:44:00 UTC</output></div><input id="time-scrubber" class="time-scrubber" type="range" min="0" max="1000" value="670" aria-label="Scrub the recording timeline" /><div class="scrubber-ends"><span>18:00 yesterday</span><span>Now · 15:42</span></div></div>
-            <div class="boot-sequence"><div class="sequence-title"><h2>Boot sequence</h2><a href="/demo/?demo=reboots">Full incident <span aria-hidden="true">↗</span></a></div><div class="sequence-event"><time>06:44:00</time><span>kernel</span><p>Initiating system reboot <em>(SIGTERM, graceful).</em></p><a href="/demo/?demo=reboots">View evidence ↗</a></div><div class="sequence-event"><time>06:44:18</time><span>systemd</span><p>Stopping 3 services <em>(forgejo, badge-api, transcriber).</em></p><a href="/demo/?demo=reboots">View evidence ↗</a></div><div class="sequence-event"><time>06:45:07</time><span>systemd</span><p>System rebooted successfully <em>(boot ID 4f2a9e3c).</em></p><a href="/demo/?demo=reboots">View evidence ↗</a></div></div>
+            <p class="hero-description">Host metrics, Docker activity and system messages recorded together on your machine.</p>
+          </div>
+
+          <figure class="recorder-display">
+            <img class="recorder-hero" src="/recorder.webp" width="1254" height="1254" alt="A weathered black Blackbox flight recorder with its red recording light on" fetchpriority="high" />
+          </figure>
+        </div>
+
+        <div class="hero-foot">
+          <span>Self-hosted · Linux · Docker</span>
+          <a href="#recording">Inspect the recording <span aria-hidden="true">↓</span></a>
+          <span class="hero-sample"><i aria-hidden="true"></i><span data-incident-label>Choose an incident above</span></span>
+        </div>
+      </section>
+
+      <section class="recording-section section-pad" id="recording" aria-labelledby="recording-title">
+        <div class="section-heading">
+          <div>
+            <p class="section-index">01 / Recorded host · Loki</p>
+            <h1 id="recording-title">Inspect a<br /><em>host reboot.</em></h1>
+          </div>
+          <p class="section-intro">Use the controls to scan a sample host reboot. The full 24-hour view puts CPU, memory, service activity and system events around the same restart.</p>
+        </div>
+
+        <figure class="dashboard-exhibit">
+          <iframe class="dashboard-frame" src="/demo/?demo=reboots&amp;embed=1" title="Interactive Blackbox dashboard showing the Loki host reboot recording" loading="lazy" allow="clipboard-write" referrerpolicy="same-origin"></iframe>
+          <figcaption class="exhibit-caption"><span>Interactive demo</span><span>Scrub the timeline · change the chart · open evidence</span><a href="/demo/?demo=reboots" target="_blank" rel="noreferrer">Open dashboard <span aria-hidden="true">↗</span></a></figcaption>
+        </figure>
+      </section>
+
+      <section class="evidence-section section-pad" aria-labelledby="evidence-title">
+        <div class="evidence-intro">
+          <p class="section-index">02 / Evidence, in context</p>
+          <h2 id="evidence-title">Read the<br /><em>events around it.</em></h2>
+          <p>Check resource use, service state and system messages against the same incident window.</p>
+        </div>
+        <div class="evidence-list">
+          <a class="evidence-row" href="/demo/?demo=reboots&amp;view=overview">
+            <span class="evidence-index">01</span>
+            <h3>Host metrics</h3>
+            <p>CPU, memory, disk and container counts from the host recording.</p>
+            <span class="evidence-symbol" aria-hidden="true">↗</span>
+          </a>
+          <a class="evidence-row" href="/demo/?demo=reboots&amp;view=services">
+            <span class="evidence-index">02</span>
+            <h3>Service activity</h3>
+            <p>Container starts, stops, health changes and deployment events.</p>
+            <span class="evidence-symbol" aria-hidden="true">↗</span>
+          </a>
+          <a class="evidence-row" href="/demo/?demo=reboots&amp;view=timeline">
+            <span class="evidence-index">03</span>
+            <h3>System journal</h3>
+            <p>Kernel and systemd messages available beside the activity they describe.</p>
+            <span class="evidence-symbol" aria-hidden="true">↗</span>
+          </a>
+          <a class="evidence-row" href="/demo/?demo=reboots&amp;view=chat">
+            <span class="evidence-index">04</span>
+            <h3>Optional chat</h3>
+            <p>Use OpenCode models, or connect a local GGUF model through an OpenAI-compatible endpoint.</p>
+            <span class="evidence-symbol" aria-hidden="true">↗</span>
+          </a>
+        </div>
+      </section>
+
+      <section class="install-section section-pad" id="install" aria-labelledby="install-title">
+        <div class="install-title">
+          <div>
+            <p class="section-index">03 / Installation</p>
+            <h2 id="install-title">Keep it<br /><em>on the host.</em></h2>
+          </div>
+          <p>Blackbox runs locally with Docker Compose. Recordings stay in a Docker volume; the default retention window is 30 days.</p>
+        </div>
+        <div class="install-grid">
+          <a class="install-guide" href="https://github.com/rishavnandi/blackbox#readme" target="_blank" rel="noreferrer">Read the installation manual <span aria-hidden="true">↗</span></a>
+          <div class="code-card">
+            <div class="code-bar"><span class="code-serial">BLACKBOX / SHELL</span><button type="button" id="copy-install">Copy commands <span aria-hidden="true">⧉</span></button></div>
+            <pre><code><span class="code-key">git clone</span> https://github.com/rishavnandi/blackbox.git
+<span class="code-key">cd</span> blackbox
+<span class="code-key">./install.sh</span></code></pre>
+            <p class="copy-toast" id="copy-toast" aria-live="polite"></p>
           </div>
         </div>
-        <div class="timeline-caption"><span>Continuous recording · 24h window</span><span>On-host / Linux / Docker</span></div>
-      </section>
-
-
-      <section class="ask-section section-pad" id="ask">
-        <div class="ask-copy"><p class="section-index">02 / Ask the recording</p><h2>Ask about<br /><em>the incident.</em></h2><p>Try a sample question. Answers link back to evidence in the recording.</p><div class="prompt-pills"><button type="button" data-question="What happened before the reboot?">Before reboot</button><button type="button" data-question="Which service used the most memory?">Memory peak</button></div></div>
-        <div class="chat-demo" aria-label="Interactive Ask Blackbox demo">
-          <div class="chat-head"><span class="chat-mark"><span class="brand-mark" aria-hidden="true"><i></i><i></i></span>Ask Blackbox</span><span class="chat-context"><i></i>24h recording loaded</span></div>
-          <div class="chat-thread" id="chat-thread"><div class="chat-message chat-answer"><span class="answer-mark">B</span><p>Sample recording loaded. Ask about the reboot, memory spike, or release.</p></div></div>
-          <form class="chat-form" id="ask-form"><label class="visually-hidden" for="ask-input">Ask Blackbox a question</label><input id="ask-input" type="text" placeholder="Ask about this recording…" autocomplete="off" /><button type="submit" aria-label="Send question">↗</button></form>
-          <p class="chat-footnote">Sample answers link to recorded evidence</p>
-        </div>
-      </section>
-
-      <section class="install-section section-pad" id="install">
-        <div class="install-title"><div><p class="section-index">03 / Installation</p><h2>Run it<br /><em>on your host.</em></h2></div><p>Self-hosted on Linux with Docker Compose.</p></div>
-        <div class="install-grid"><div class="install-copy"><p>Blackbox keeps 30 days of history in a local Docker volume by default. Set BLACKBOX_RETENTION_DAYS to change how long recordings stay on your host.</p><div class="install-actions"><a class="button-light" href="https://github.com/rishavnandi/blackbox#readme" target="_blank" rel="noreferrer">Read installation guide <span aria-hidden="true">↗</span></a></div></div><div class="code-card"><div class="code-bar"><span><i></i><i></i><i></i></span><small>terminal</small><button type="button" id="copy-install">Copy <span aria-hidden="true">⧉</span></button></div><pre><code><span class="code-key">git clone</span> https://github.com/rishavnandi/blackbox.git
-<span class="code-key">cd</span> blackbox
-<span class="code-key">./install.sh</span></code></pre><span class="copy-toast" id="copy-toast" aria-live="polite"></span></div></div>
       </section>
     </main>
-    <footer class="site-footer"><a class="brand brand-footer" href="#top"><span class="brand-mark" aria-hidden="true"><i></i><i></i></span><span>Blackbox</span></a><p>Linux incident recorder</p><div class="footer-links"><a href="#top">Back to top ↑</a></div><span class="footer-version">BB—01 · 2026</span></footer>
+    <footer class="site-footer">
+      <a class="brand brand-footer" href="#top"><span class="brand-mark" aria-hidden="true"><i></i><i></i></span><span>Blackbox</span></a>
+      <p>Linux incident recorder</p>
+      <span class="footer-version">BB—01 · ON-HOST</span>
+      <a class="footer-back" href="#top">Back to top ↑</a>
+    </footer>
     <script src="/app.js" defer></script>
   </body>
 </html>

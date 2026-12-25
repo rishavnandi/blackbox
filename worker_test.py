@@ -1,0 +1,89 @@
+import unittest
+from unittest.mock import patch
+
+import worker
+
+
+class HuggingFaceURLTests(unittest.TestCase):
+    def test_only_public_huggingface_resolve_urls_are_accepted(self):
+        url = "https://huggingface.co/team/model/resolve/main/nested/model-q4.gguf"
+        self.assertEqual(worker.validate_import_url(url), "nested/model-q4.gguf")
+
+    def test_rejects_arbitrary_hosts_and_ambiguous_urls(self):
+        for url in (
+            "http://huggingface.co/team/model/resolve/main/model.gguf",
+            "https://example.com/team/model/resolve/main/model.gguf",
+            "https://huggingface.co/team/model/resolve/main/model.gguf?download=1",
+            "https://huggingface.co/team/model/resolve/main/../model.gguf",
+            "https://huggingface.co/team/model/resolve/main/model-00001-of-00004.gguf",
+        ):
+            with self.subTest(url=url), self.assertRaises(ValueError):
+                worker.validate_import_url(url)
+
+    def test_redirects_stay_on_huggingface_controlled_hosts(self):
+        self.assertTrue(worker.safe_hf_url("https://cdn-lfs.hf.co/file"))
+        self.assertFalse(worker.safe_hf_url("https://127.0.0.1/file"))
+        self.assertFalse(worker.safe_hf_url("http://cdn-lfs.hf.co/file"))
+
+    def test_model_revision_metadata_pins_and_bounds_file(self):
+        commit = "a" * 40
+        digest = "b" * 64
+        metadata = {
+            "sha": commit,
+            "siblings": [{"rfilename": "nested/model-q4.gguf", "size": 1024, "lfs": {"size": 1024, "sha256": digest}}],
+        }
+        with patch.object(worker, "hf_json", return_value=metadata):
+            url, size, sha256 = worker.pinned_file_metadata(
+                "https://huggingface.co/team/model/resolve/main/nested/model-q4.gguf",
+                "nested/model-q4.gguf",
+            )
+        self.assertEqual(url, f"https://huggingface.co/team/model/resolve/{commit}/nested/model-q4.gguf")
+        self.assertEqual(size, 1024)
+        self.assertEqual(sha256, digest)
+
+
+class ModelSelectionTests(unittest.TestCase):
+    def test_local_configured_model_is_first(self):
+        with patch.object(worker, "ollama", "http://ollama:11434"), \
+             patch.object(worker, "ollama_json", return_value={"models": [{"name": "imported:latest"}, {"name": "qwen:latest"}]}), \
+             patch.dict(worker.os.environ, {"BLACKBOX_LOCAL_MODEL": "qwen:latest"}):
+            self.assertEqual(worker.ollama_models(), ["qwen:latest", "imported:latest"])
+
+    def test_provider_quota_can_be_detected_before_cli_timeout(self):
+        self.assertIsInstance(worker.quota_error(b"Free usage limit reached."), worker.CloudQuotaError)
+        self.assertIsInstance(worker.quota_error("Too many requests"), worker.CloudQuotaError)
+        self.assertIsNone(worker.quota_error(b"connection refused"))
+
+    def test_cloud_model_requires_explicit_opt_in(self):
+        catalog = {
+            "models": ["local-model", "opencode/mimo-v2.6-flash-free"],
+            "local_models": ["local-model"],
+            "cloud_models": ["opencode/mimo-v2.6-flash-free"],
+        }
+        with patch.object(worker, "model_catalog", return_value=catalog):
+            with self.assertRaises(worker.ConsentRequired):
+                worker.answer({"question": "what happened", "model": "opencode/mimo-v2.6-flash-free"})
+
+    def test_local_model_does_not_need_cloud_opt_in(self):
+        catalog = {"models": ["local-model"], "local_models": ["local-model"], "cloud_models": []}
+        response = {"choices": [{"message": {"content": "local answer"}}]}
+
+        class LocalResponse:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+            def read(self):
+                import json
+                return json.dumps(response).encode()
+
+        with patch.object(worker, "model_catalog", return_value=catalog), \
+             patch.object(worker, "local", "http://ollama:11434/v1"), \
+             patch.object(worker, "urlopen", return_value=LocalResponse()):
+            self.assertEqual(worker.answer({"question": "what happened", "model": "local-model"}), "local answer")
+
+
+if __name__ == "__main__":
+    unittest.main()

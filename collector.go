@@ -704,7 +704,6 @@ func (c *Collector) handleDockerEvent(ctx context.Context, event dockerEvent) {
 }
 
 func (c *Collector) resolveQuietRestartLoops(ctx context.Context, now time.Time) {
-	_, _ = c.store.db.ExecContext(ctx, `DELETE FROM container_crashes WHERE event_at < ?`, now.Add(-24*time.Hour).Format(time.RFC3339Nano))
 	rows, err := c.store.db.QueryContext(ctx, `SELECT host_id,substr(source,24),source FROM incidents WHERE status='open' AND source LIKE 'container-restart-loop:%'`)
 	if err != nil {
 		return

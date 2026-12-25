@@ -140,6 +140,12 @@ container_count=excluded.container_count,last_seen=excluded.last_seen,source=exc
 }
 
 func (s *Store) saveMetric(ctx context.Context, m *Metric) error {
+	if m.CapturedAt == "" {
+		m.CapturedAt = time.Now().UTC().Format(time.RFC3339Nano)
+	}
+	if !retainedTimestamp(m.CapturedAt, time.Now()) {
+		return nil
+	}
 	res, err := s.db.ExecContext(ctx, `INSERT INTO metrics
 (host_id,captured_at,cpu_percent,load1,load5,load15,memory_used_bytes,memory_total_bytes,disk_used_bytes,disk_total_bytes,net_rx_bytes,net_tx_bytes,process_count,container_count)
 VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, m.HostID, m.CapturedAt, m.CPUPercent, m.Load1, m.Load5, m.Load15, m.MemoryUsedBytes,
@@ -154,6 +160,9 @@ VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, m.HostID, m.CapturedAt, m.CPUPercent, m.Lo
 func (s *Store) saveChange(ctx context.Context, c Change) error {
 	if c.CreatedAt == "" {
 		c.CreatedAt = time.Now().UTC().Format(time.RFC3339Nano)
+	}
+	if !retainedTimestamp(c.CreatedAt, time.Now()) {
+		return nil
 	}
 	if len(c.Metadata) == 0 || !json.Valid(c.Metadata) {
 		c.Metadata = json.RawMessage(`{}`)
@@ -203,6 +212,12 @@ func (s *Store) updateAlertState(ctx context.Context, a Alert) error {
 }
 
 func (s *Store) saveJournal(ctx context.Context, j JournalEntry) error {
+	if j.Timestamp == "" {
+		j.Timestamp = time.Now().UTC().Format(time.RFC3339Nano)
+	}
+	if !retainedTimestamp(j.Timestamp, time.Now()) {
+		return nil
+	}
 	_, err := s.db.ExecContext(ctx, `INSERT OR IGNORE INTO journal(host_id,timestamp,priority,unit,message,boot_id) VALUES(?,?,?,?,?,?)`,
 		j.HostID, j.Timestamp, j.Priority, j.Unit, strings.TrimSpace(j.Message), j.BootID)
 	return err
@@ -220,6 +235,9 @@ net_tx_bytes=excluded.net_tx_bytes,block_read_bytes=excluded.block_read_bytes,bl
 }
 
 func (s *Store) markDockerEvent(ctx context.Context, key string, at time.Time) (bool, error) {
+	if at.Before(retentionCutoff(time.Now())) {
+		return false, nil
+	}
 	result, err := s.db.ExecContext(ctx, `INSERT OR IGNORE INTO docker_events(event_key,received_at) VALUES(?,?)`, key, at.UTC().Format(time.RFC3339Nano))
 	if err != nil {
 		return false, err
@@ -229,6 +247,9 @@ func (s *Store) markDockerEvent(ctx context.Context, key string, at time.Time) (
 }
 
 func (s *Store) saveContainerCrash(ctx context.Context, hostID, containerID string, at time.Time) error {
+	if at.Before(retentionCutoff(time.Now())) {
+		return nil
+	}
 	_, err := s.db.ExecContext(ctx, `INSERT INTO container_crashes(host_id,container_id,event_at) VALUES(?,?,?)`, hostID, containerID, at.UTC().Format(time.RFC3339Nano))
 	return err
 }
@@ -240,6 +261,9 @@ func (s *Store) recentContainerCrashes(ctx context.Context, hostID, containerID 
 }
 
 func (s *Store) markLogEvent(ctx context.Context, key string, at time.Time) (bool, error) {
+	if at.Before(retentionCutoff(time.Now())) {
+		return false, nil
+	}
 	result, err := s.db.ExecContext(ctx, `INSERT OR IGNORE INTO log_events(event_key,received_at) VALUES(?,?)`, key, at.UTC().Format(time.RFC3339Nano))
 	if err != nil {
 		return false, err

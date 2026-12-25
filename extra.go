@@ -15,15 +15,16 @@ import (
 )
 
 func watchExtras(ctx context.Context, s *Store, id string) {
-	days, err := strconv.Atoi(os.Getenv("BLACKBOX_RETENTION_DAYS"))
-	if err != nil || days < 1 || days > 3650 {
-		days = 30
-	}
-	if _, err = s.db.ExecContext(ctx, "CREATE TABLE IF NOT EXISTS observations (host TEXT, path TEXT, value TEXT, PRIMARY KEY(host,path))"); err != nil {
+	if _, err := s.db.ExecContext(ctx, "CREATE TABLE IF NOT EXISTS observations (host TEXT, path TEXT, value TEXT, PRIMARY KEY(host,path))"); err != nil {
 		log.Print(err)
 		return
 	}
-	cutoff := func() string { return time.Now().UTC().AddDate(0, 0, -days).Format(time.RFC3339) }
+	prune := func() {
+		if err := s.pruneRetention(ctx, time.Now()); err != nil {
+			log.Print(err)
+		}
+	}
+	prune()
 	j := os.Getenv("BLACKBOX_JOURNAL_DIR")
 	if j == "" {
 		j = "/host/root/var/log/journal"
@@ -38,7 +39,7 @@ func watchExtras(ctx context.Context, s *Store, id string) {
 	if json.Unmarshal(raw, &boots) == nil {
 		for _, b := range boots {
 			ts := time.UnixMicro(b.First).UTC().Format(time.RFC3339Nano)
-			if ts >= cutoff() {
+			if retainedTimestamp(ts, time.Now()) {
 				s.db.ExecContext(ctx, `INSERT INTO changes(host_id,created_at,category,title,description,source) SELECT ?,?,'system','Boot recorded','First journal record for this boot','boot' WHERE NOT EXISTS (SELECT 1 FROM changes WHERE host_id=? AND source='boot' AND created_at=?)`, id, ts, id, ts)
 			}
 		}
@@ -46,12 +47,8 @@ func watchExtras(ctx context.Context, s *Store, id string) {
 	tick := time.NewTicker(time.Minute)
 	defer tick.Stop()
 	for n := 0; ; n++ {
-		if n%60 == 0 {
-			for table, col := range map[string]string{"metrics": "captured_at", "journal": "timestamp", "changes": "created_at"} {
-				if _, e := s.db.ExecContext(ctx, "DELETE FROM "+table+" WHERE "+col+" < ?", cutoff()); e != nil {
-					log.Print(e)
-				}
-			}
+		if n > 0 && n%60 == 0 {
+			prune()
 		}
 		scanWatched(ctx, s, id, "/watch")
 		select {

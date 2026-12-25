@@ -22,7 +22,7 @@ The installer pulls `ghcr.io/rishavnandi/blackbox:latest`, falling back to a loc
 - Journal and boot evidence when persistent systemd journals are available. The recorder cannot observe outages while the host or Docker is offline. A running container alone does not prove the app is reachable.
 - Optional independent probes. Set `BLACKBOX_PROBES=web=http://127.0.0.1:8000/health,db=tcp://127.0.0.1:5432,dns=dns://example.org,tls=tls://example.org:443` in .env and recreate the recorder.
 - Optional change tracking. Add a read-only mount in compose.override.yaml under services.recorder.volumes such as `/opt/myapp/config:/watch:ro`. Use a dedicated configuration directory without credentials. Blackbox compares hashes of configuration files up to 1 MiB once per minute and tracks total directory size. It skips symlinks and limits the scan to 10,000 entries.
-- Set `BLACKBOX_SAMPLE_INTERVAL=10s` and `BLACKBOX_RETENTION_DAYS=30` to adjust sampling and history. Retention applies to metrics, journal and changes. It does not cap disk usage.
+- Set `BLACKBOX_SAMPLE_INTERVAL=10s` and `BLACKBOX_RETENTION_DAYS=30` to adjust sampling and history. Blackbox prunes old metrics, journal entries, changes, event dedupe keys, container crash evidence and resolved incidents at startup and hourly. The age limit uses each record's event time; old records found again in source logs are ignored. Open incidents remain until they are resolved, then age out after the configured retention period. Values outside 1–3650 days use the 30-day default.
 
 ## Isolation and chat
 

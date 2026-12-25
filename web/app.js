@@ -34,6 +34,8 @@
   const apiBase = String(window.BLACKBOX_API_BASE || "").replace(/\/$/, "");
   const GiB = 1024 ** 3;
   const fixtureStartedAt = new Date(Date.now() - 24 * 60 * 60 * 1000);
+  let drawerReturnFocus = null;
+  const appearanceQuery = window.matchMedia("(prefers-color-scheme: dark)");
 
   function fmtBytes(bytes, digits = 1) {
     const n = Number(bytes || 0);
@@ -71,18 +73,57 @@
     showToast.timer = setTimeout(() => node.classList.remove("show"), 2600);
   }
   function showDrawer(id) {
+    if ($(".chat-drawer.open, .settings-drawer.open, .evidence-drawer.open")) closeDrawers(false);
+    drawerReturnFocus = document.activeElement;
+    const drawer = $(`#${id}`);
     $("#shade").hidden = false;
-    $(`#${id}`).classList.add("open");
-    $(`#${id}`).setAttribute("aria-hidden", "false");
+    drawer.classList.add("open");
+    drawer.setAttribute("aria-hidden", "false");
+    drawer.setAttribute("aria-modal", "true");
+    $$(`[aria-controls="${id}"]`).forEach(button => button.setAttribute("aria-expanded", "true"));
+    const focusTarget = drawer.querySelector("button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex='-1'])") || drawer;
+    focusTarget.focus({ preventScroll: true });
   }
-  function closeDrawers() {
+  function closeDrawers(restoreFocus = true) {
     $$(".chat-drawer.open, .settings-drawer.open, .evidence-drawer.open").forEach(d => {
       d.classList.remove("open");
       d.setAttribute("aria-hidden", "true");
+      d.removeAttribute("aria-modal");
+      $$(`[aria-controls="${d.id}"]`).forEach(button => button.setAttribute("aria-expanded", "false"));
     });
     $("#shade").hidden = true;
+    if (restoreFocus && drawerReturnFocus?.isConnected) drawerReturnFocus.focus({ preventScroll: true });
+    drawerReturnFocus = null;
   }
-  function setAuthNotice(show) { $("#authNotice").hidden = !show; }
+  function applyAppearance(mode, persist = false) {
+    if (!["system", "light", "dark"].includes(mode)) mode = "system";
+    document.documentElement.dataset.theme = mode;
+    const dark = mode === "dark" || (mode === "system" && appearanceQuery.matches);
+    document.documentElement.style.colorScheme = dark ? "dark" : "light";
+    const themeColor = $("meta[name='theme-color']");
+    if (themeColor) themeColor.content = dark ? "#171715" : "#f6f4ee";
+    $$('input[name="appearance"]').forEach(input => { input.checked = input.value === mode; });
+    if (persist) {
+      try {
+        localStorage.setItem("blackbox_theme", mode);
+        localStorage.removeItem("blackbox_dark");
+      } catch {}
+    }
+    requestAnimationFrame(drawChart);
+  }
+  function setupAppearance() {
+    applyAppearance(document.documentElement.dataset.theme);
+    $$('input[name="appearance"]').forEach(input => input.addEventListener("change", event => applyAppearance(event.target.value, true)));
+    const syncSystemAppearance = () => {
+      if (document.documentElement.dataset.theme === "system") applyAppearance("system");
+    };
+    if (appearanceQuery.addEventListener) appearanceQuery.addEventListener("change", syncSystemAppearance);
+    else appearanceQuery.addListener(syncSystemAppearance);
+  }
+  function setAuthNotice(show) {
+    $("#authNotice").hidden = !show;
+    document.body.classList.toggle("signed-out", show);
+  }
   function setToken(token) {
     if (state.preview) { showToast("Token settings are disabled in demo mode"); return false; }
     state.token = token.trim();
@@ -270,12 +311,18 @@
     return (Date.parse(stamp) - first) / Math.max(1, Date.parse(rows.at(-1).captured_at) - first);
   }
   function nearest(f) {
-    let index = 0, best = Infinity;
-    state.metrics.forEach((point, i) => {
-      const delta = Math.abs(fraction(point.captured_at) - f);
-      if (delta < best) { best = delta; index = i; }
-    });
-    return index;
+    const rows = state.metrics;
+    let lo = 0, hi = rows.length - 1;
+    while (lo < hi) {
+      const mid = Math.floor((lo + hi) / 2);
+      if (fraction(rows[mid].captured_at) < f) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo && f - fraction(rows[lo - 1].captured_at) < fraction(rows[lo].captured_at) - f ? lo - 1 : lo;
+  }
+  function sampleLabel(point) {
+    const load = state.metric === "load1";
+    return toChartValue(point).toFixed(load ? 2 : 1) + (load ? "" : "%");
   }
   function drawChart() {
     const canvas = $("#metricsChart");
@@ -300,7 +347,7 @@
       ctx.fillStyle = getComputedStyle(document.body).getPropertyValue("--muted").trim(); ctx.fillText(value, left - 8, y);
     }
     const rows = state.metrics;
-    if (!rows.length) return;
+    if (!rows.length) { canvas._plot = null; return; }
     const max = chartMax();
     ctx.beginPath();
     rows.forEach((point, index) => {
@@ -318,6 +365,13 @@
   }
   function setupChartInteraction() {
     const canvas = $("#metricsChart");
+    canvas.addEventListener("keydown", event => {
+      if (!state.metrics.length || !["Escape","ArrowLeft","ArrowRight"].includes(event.key)) return;
+      event.preventDefault();
+      const step = event.key === "ArrowLeft" ? -1 : 1;
+      state.selectedPoint = event.key === "Escape" ? null : Math.min(state.metrics.length-1,Math.max(0,(state.selectedPoint ?? (step<0 ? state.metrics.length : -1))+step));
+      renderChart();
+    });
     canvas.addEventListener("pointermove", event => {
       if (!state.metrics.length || !canvas._plot) return;
       const rect = canvas.getBoundingClientRect(), plot = canvas._plot;
@@ -325,10 +379,9 @@
       const index = nearest((x - plot.left) / plot.plotW);
       const point = state.metrics[index];
       const tooltip = $("#chartTooltip");
-      const value = toChartValue(point);
-      tooltip.innerHTML = `${esc(when(point.captured_at))} · ${esc(state.metric === "memory" ? `${value.toFixed(1)}%` : state.metric === "load1" ? value.toFixed(2) : `${value.toFixed(1)}%`)}`;
+      tooltip.textContent = when(point.captured_at, {date:state.range==="7d"}) + " · " + sampleLabel(point);
       tooltip.style.display = "block";
-      tooltip.style.left = `${Math.max(3, Math.min(rect.width - 120, x + 9))}px`;
+      tooltip.style.left = `${Math.max(3, Math.min(rect.width - tooltip.offsetWidth - 3, x + 9))}px`;
       tooltip.style.top = `${Math.max(4, event.clientY - rect.top - 33)}px`;
     });
     canvas.addEventListener("pointerleave", () => { $("#chartTooltip").style.display = "none"; });
@@ -337,7 +390,6 @@
       const plot = canvas._plot, rect = canvas.getBoundingClientRect();
       state.selectedPoint = nearest((event.clientX - rect.left - plot.left) / plot.plotW);
       renderChart();
-      drawChart();
     });
   }
   function eventTime(event) { return event.created_at || event.started_at || event.timestamp || event.captured_at || new Date().toISOString(); }
@@ -362,10 +414,11 @@
     $("#hostStatus").textContent = host.status === "down" ? "Offline" : state.preview ? "Recording" : host.status === "up" ? "Recording" : (host.status || "Connected");
     $("#hostStatusDot").classList.toggle("down", host.status === "down");
     $("#previewPill").hidden = !state.preview;
-    if (state.fallback) $("#previewPill").textContent = "Local preview"; else $("#previewPill").textContent = "Preview";
+    if (state.fallback) $("#previewPill").textContent = "Local preview"; else $("#previewPill").textContent = "Demo";
     const hosts = state.hosts.length ? state.hosts : [host];
     $("#hostSelect").innerHTML = hosts.map(item => `<option value="${esc(item.id)}">${esc(item.name || item.hostname || item.id)}</option>`).join("");
     $("#hostSelect").value = state.hostId;
+    $("#hostSelect").hidden = hosts.length < 2;
     const latest = latestMetric(state.metrics, state.hostId) || {};
     const cpu = Number(latest.cpu_percent ?? host.cpu_percent ?? state.summary?.cpu_percent ?? 0);
     const memoryUsed = latest.memory_used_bytes ?? host.memory_used_bytes ?? state.summary?.memory_used_bytes ?? 0;
@@ -379,7 +432,7 @@
     $("#containerValue").textContent = `${containers} running`;
     const updated = state.summary?.updated_at || host.last_seen;
     $("#updatedAt").textContent = updated ? `Recorder updated ${relative(updated)}` : "Recorder updated moments ago";
-    $("#chatContext").textContent = `${host.name || host.hostname || "Host"} · last ${state.range}`;
+    $("#chatContext").textContent = host.name || host.hostname || "Host";
   }
   function renderChart() {
     const legend = state.metric === "memory" ? "Memory utilization" : state.metric === "load1" ? "System load · 1 min" : "CPU utilization";
@@ -389,6 +442,7 @@
     if (state.selectedPoint == null) state.selectedEvent = event;
     const marker = $("#chartMarker");
     const chartWidth = $("#metricsChart").getBoundingClientRect().width;
+    if (!state.metrics.length) state.selectedPoint = null;
     if (state.selectedPoint != null) state.selectedPoint = Math.min(state.metrics.length - 1, state.selectedPoint);
     const sample = state.metrics[state.selectedPoint];
     const stamp = sample?.captured_at || event?.created_at || event?.started_at;
@@ -398,45 +452,29 @@
     marker.style.left = x + "px";
     const caption = marker.querySelector(".marker-label");
     caption.style.transform = x > chartWidth/2 ? "translateX(calc(-100% - 10px))" : "";
-    caption.innerHTML = stamp ? esc(when(stamp)) + " <b>" + esc(sample ? "Selected sample" : event.title) + "</b>" : "";
-        const labels = $("#chartTicks");
+    caption.innerHTML = stamp ? esc(when(stamp, {date:state.range==="7d"})) + " <b>" + esc(sample ? sampleLabel(sample) : event.title) + "</b>" : "";
+    const labels = $("#chartTicks");
+    labels.replaceChildren();
     const points = state.metrics;
     if (points.length > 1) {
       const start = new Date(points[0].captured_at), end = new Date(points.at(-1).captured_at);
       const total = end - start;
-      const tickCount = window.innerWidth < 650 ? 5 : 9;
+      const multipleDays = total > 36 * 3600000;
+      const tickCount = Math.min(points.length, window.innerWidth < 650 ? 3 : multipleDays ? 8 : 7);
+      const formatter = new Intl.DateTimeFormat(undefined, multipleDays ? {month:"short",day:"numeric"} :
+        {hour:"2-digit",minute:"2-digit",hourCycle:"h23",...(total < 360000 ? {second:"2-digit"} : {})});
       labels.innerHTML = Array.from({ length: tickCount }, (_, i) => {
         const date = new Date(start.getTime() + total * i / (tickCount - 1));
-        return `<span>${esc(when(date))}</span>`;
+        return `<span>${esc(formatter.format(date))}</span>`;
       }).join("");
       labels.lastElementChild?.classList.add("now-tick");
     }
     requestAnimationFrame(drawChart);
   }
-  function renderLanes() {
-    let names = containerServices().filter(item => item.state !== "down" && item.state !== "exited").map(item => item.name);
-    if (!names.length && state.preview) names = ["Code Forge", "Badge API", "Media Worker"];
-    if (!names.length) { $("#serviceLanes").innerHTML = `<p class="empty-state">No service activity recorded in this range.</p>`; return; }
-    const count = Math.min(names.length, 8);
-    $("#serviceLanes").innerHTML = names.slice(0,count).map(name => {
-      const events = state.changes.filter(entry => entry.metadata?.name === name || entry.title?.toLowerCase().includes(name.toLowerCase()) || (state.preview && entry.category==="system"));
-      const marks = events.map(entry => {
-        const pos = fraction(entry.created_at);
-        return pos >= 0 && pos <= 1 ? '<i class="lane-marker" title="'+esc(entry.title)+'" style="left:'+pos*100+'%"></i>' : "";
-      }).join("");
-      return '<div class="service-lane"><span class="lane-name" title="'+esc(name)+'">'+esc(name)+'</span><span class="lane-track">'+marks+'</span></div>';
-    }).join("");
-  }
   function renderSequence() {
-    const entries = state.journal.slice(-7);
-    const fallback = state.preview ? [
-      { timestamp: new Date(Date.now() - 19000).toISOString(), unit: "kernel", message: "Initiating system reboot (SIGTERM, graceful)." },
-      { timestamp: new Date(Date.now() - 1000).toISOString(), unit: "systemd", message: "Stopping 3 services (code-forge, badge-api, media-worker)." },
-      { timestamp: new Date(Date.now() - 500).toISOString(), unit: "systemd", message: "System rebooted successfully (boot ID 4f2a9e3c)." }
-    ] : [];
-    const rows = entries.length ? entries : fallback;
+    const rows = state.journal.slice(-4);
     $("#sequenceSection h2").textContent = state.demo === "reboots" || (!state.demo && rows.some(item => /reboot|boot/i.test(item.message || ""))) ? "Boot sequence" : "Latest journal";
-    $("#sequenceList").innerHTML = rows.length ? rows.map(item => `<div class="sequence-row" data-evidence="journal:${esc(item.id || slug(item.message))}"><time class="sequence-time">${esc(when(item.timestamp))}</time><span class="sequence-source">${esc(item.unit || item.source || "systemd")}</span><span class="sequence-message">${esc(item.message || item.description || "Recorded event")}</span><button class="evidence-link">View evidence ↗</button></div>`).join("") : `<p class="empty-state">No journal entries recorded in this range.</p>`;
+    $("#sequenceList").innerHTML = rows.length ? rows.map(item => `<div class="sequence-row" data-evidence="journal:${esc(item.id || slug(item.message))}"><time class="sequence-time">${esc(new Date(item.timestamp).toLocaleTimeString([], {hourCycle:"h23"}))}</time><span class="sequence-source">${esc(item.unit || item.source || "systemd")}</span><span class="sequence-message">${esc(item.message || item.description || "Recorded event")}</span><button class="evidence-link" aria-label="Inspect event">→</button></div>`).join("") : `<p class="empty-state">No journal entries recorded in this range.</p>`;
   }
   function containerServices() {
     const sameService = (left, right) => slug(left) === slug(right) || slug(left).includes(slug(right)) || slug(right).includes(slug(left));
@@ -455,57 +493,82 @@
   function renderServices() {
     const services = containerServices();
     $("#serviceMeta").textContent = `${services.length} services tracked`;
-    if (!services.length) { $("#serviceTable").innerHTML = `<p class="empty-state">No containers or health probes have reported for this host yet.</p>`; renderLanes(); return; }
+    if (!services.length) { $("#serviceTable").innerHTML = `<p class="empty-state">No containers or health probes have reported for this host yet.</p>`; return; }
     const header = `<div class="service-row header"><span>Service</span><span>State</span><span>CPU</span><span>Memory</span><span>Recent changes</span></div>`;
     $("#serviceTable").innerHTML = header + services.map((item, index) => {
       const active = String(item.state || "").toLowerCase().includes("run") || item.state === "up";
       const statusText = item.probeStatus ? `Probe ${item.probeStatus}` : active ? "Running" : (item.state || "Unknown");
       return `<div class="service-row"><div class="service-name-cell"><span class="status-dot ${active ? "" : "down"}"></span><div><strong>${esc(item.name)}</strong><span>${esc(item.image || "Tracked process")}</span></div></div><span class="small-status"><i class="status-dot ${active ? "" : "down"}"></i>${esc(statusText)}</span><span class="service-value">${item.cpu == null ? (item.latency != null ? `${Math.round(item.latency)} ms` : "—") : `${Number(item.cpu).toFixed(1)}%`}</span><span class="service-value">${item.memory ? fmtBytes(item.memory) : "—"}</span><span>${state.changes.filter(c => c.metadata?.name === item.name || c.title?.includes(item.name)).length}</span></div>`;
     }).join("");
-    renderLanes();
   }
   function renderChanges() {
+    const categories = [...new Set(state.changes.map(item=>item.category).filter(Boolean))];
+    if (!categories.includes(state.filter)) state.filter = "all";
     const filter = state.filter;
-    const rows = state.changes.filter(item => filter === "all" || String(item.category || item.source || "").toLowerCase().includes(filter));
+    const choices = ["all", ...categories];
+    const filters = $("#changeFilters");
+    if (filters.dataset.keys !== JSON.stringify(choices)) {
+      filters.dataset.keys = JSON.stringify(choices);
+      filters.innerHTML = choices.map(key => `<button data-filter="${esc(key)}" class="${key===filter?"active":""}">${esc(key.charAt(0).toUpperCase()+key.slice(1))}</button>`).join("");
+    }
+    filters.hidden = categories.length < 2;
+    const rows = state.changes.filter(item => filter === "all" || item.category === filter);
     if (!rows.length) { $("#changeList").innerHTML = `<p class="empty-state">No ${filter === "all" ? "recorded" : esc(filter)} changes in this range.</p>`; return; }
-    $("#changeList").innerHTML = rows.slice().sort((a, b) => new Date(b.created_at || b.timestamp) - new Date(a.created_at || a.timestamp)).map(item => `<article class="change-card" data-evidence="change:${esc(item.id || slug(item.title))}"><time>${esc(when(item.created_at || item.timestamp, { date: true }))}</time><div><h3>${esc(item.title || item.category || "Recorded change")}</h3><p>${esc(item.description || "No description recorded.")}</p></div><span class="tag">${esc(item.category || item.source || "system")}</span><button class="evidence-link">View evidence ↗</button></article>`).join("");
+    $("#changeList").innerHTML = rows.slice().sort((a, b) => new Date(b.created_at || b.timestamp) - new Date(a.created_at || a.timestamp)).map(item => `<article class="change-card" data-evidence="change:${esc(item.id || slug(item.title))}"><time>${esc(when(item.created_at || item.timestamp, { date: true }))}</time><div><h3>${esc(item.title || item.category || "Recorded change")}</h3><p>${esc(item.description || "No description recorded.")}</p></div><span class="tag">${esc(item.category || item.source || "system")}</span><button class="evidence-link" aria-label="Inspect event">→</button></article>`).join("");
   }
   function renderIncidents() {
     const open = state.incidents.filter(item => item.status === "open").length;
     $("#incidentCount").textContent = open ? `${open} open incident${open === 1 ? "" : "s"}` : "All clear";
     if (!state.incidents.length) { $("#incidentList").innerHTML = `<p class="empty-state">No incidents recorded for this host.</p>`; return; }
-    $("#incidentList").innerHTML = state.incidents.slice().sort((a, b) => new Date(b.started_at) - new Date(a.started_at)).map(item => `<article class="incident-card ${item.status === "resolved" ? "resolved" : ""}" data-evidence="incident:${esc(item.id || slug(item.title))}"><span class="incident-symbol">${item.status === "resolved" ? "✓" : "!"}</span><div><h3>${esc(item.title || "Incident")}</h3><p>${esc(item.description || "No incident detail recorded.")}</p><div class="incident-detail"><span>${esc(item.status || "open")}</span><span>Started ${esc(when(item.started_at, { date: true }))}</span><span>${esc(item.source || item.severity || "recorder")}</span></div></div><button class="evidence-link">Replay ↗</button></article>`).join("");
+    $("#incidentList").innerHTML = state.incidents.slice().sort((a, b) => new Date(b.started_at) - new Date(a.started_at)).map(item => `<article class="incident-card ${item.status === "resolved" ? "resolved" : ""}" data-evidence="incident:${esc(item.id || slug(item.title))}"><span class="incident-symbol">${item.status === "resolved" ? "✓" : "!"}</span><div><h3>${esc(item.title || "Incident")}</h3><p>${esc(item.description || "No incident detail recorded.")}</p><div class="incident-detail"><span>${esc(item.status || "open")}</span><span>Started ${esc(when(item.started_at, { date: true }))}</span><span>${esc(item.source || item.severity || "recorder")}</span></div></div><button class="evidence-link">Details →</button></article>`).join("");
   }
   function renderTimeline() {
-    const events = allEvents();
-    const counts = [
-      [String(events.length).padStart(2, "0"), "events captured"],
-      [String(state.changes.filter(item => String(item.category || "").toLowerCase().includes("deployment")).length).padStart(2, "0"), "deployments"],
-      [String(state.incidents.length).padStart(2, "0"), "incidents"]
-    ];
-    $("#timelineSummary").innerHTML = counts.map(([count, label]) => `<div class="timeline-stat"><strong>${count}</strong><span>${label}</span></div>`).join("");
-    if (!events.length) { $("#timelineBoard").innerHTML = `<p class="empty-state">No events captured in this period.</p>`; return; }
+    const query = $("#eventSearch").value.trim().toLowerCase();
+    const source = state.source || "all";
+    const events = allEvents().filter(item => (source === "all" || item.kind === source) &&
+      [item.title,item.description,item.source].some(field => String(field || "").toLowerCase().includes(query)));
+    if (!$("#eventTypes").childElementCount) {
+      for (const [key, label] of Object.entries({all:"All",incident:"Incidents",change:"Changes",journal:"Journal"})) {
+        const button = document.createElement("button");
+        button.textContent = label;
+        button.dataset.kind = key;
+        button.onclick = () => {state.source = key; renderTimeline();};
+        $("#eventTypes").append(button);
+      }
+    }
+    for (const button of $$("#eventTypes button")) button.setAttribute("aria-pressed",button.dataset.kind === source);
+    if (!events.length) { $("#timelineBoard").innerHTML = `<p class="empty-state">No matching events.</p>`; return; }
     const grouped = new Map();
+    const day = new Intl.DateTimeFormat(undefined, { weekday: "long", month: "long", day: "numeric" });
     events.slice().reverse().forEach(item => {
       const date = new Date(item.time || eventTime(item));
-      const key = new Intl.DateTimeFormat(undefined, { weekday: "long", month: "long", day: "numeric" }).format(date);
+      const key = day.format(date);
       if (!grouped.has(key)) grouped.set(key, []);
       grouped.get(key).push(item);
     });
-    $("#timelineBoard").innerHTML = [...grouped.entries()].map(([label, group]) => `<div class="timeline-day"><div class="timeline-day-label">${esc(label.toUpperCase())}</div><div class="timeline-events">${group.map(item => `<div class="timeline-event ${item.kind === "incident" ? "is-incident" : ""}" data-evidence="${item.kind}:${esc(item.id || slug(item.title))}"><time>${esc(when(item.time || eventTime(item)))}</time><strong>${esc(item.title || item.unit || "Recorded event")}</strong><p>${esc(item.description || "")}</p></div>`).join("")}</div></div>`).join("");
+    $("#timelineBoard").innerHTML = [...grouped.entries()].map(([label, group]) => `<div class="timeline-day"><div class="timeline-day-label">${esc(label.toUpperCase())}</div><div class="timeline-events">${group.map(item => `<div role="button" tabindex="0" class="timeline-event ${item.kind === "incident" ? "is-incident" : ""}" data-evidence="${item.kind}:${esc(item.id || slug(item.title))}"><time>${esc(when(item.time || eventTime(item)))}</time><strong>${esc(item.title || item.unit || "Recorded event")}</strong><p>${esc(item.description || "")}</p></div>`).join("")}</div></div>`).join("");
   }
   function renderModels() {
+    $(".ai-context-warning").textContent = state.preview ? "This demo uses recorded answers. No messages leave your browser." :
+      state.models.length ? "The model receives your question, system summary and selected event details. Keep secrets out of your question." : "Chat is offline. Check the chat profile on your server.";
     const options = state.models.length ? state.models : [{ id: "default", name: "Default model" }];
     if (!options.some(model => model.id === state.modelId)) state.modelId = options[0].id;
     $("#modelSelect").innerHTML = options.map(model => `<option value="${esc(model.id)}">${esc(model.name)}</option>`).join("");
     $("#modelSelect").value = state.modelId;
   }
   function renderAll() {
-    renderHost(); renderChart(); renderSequence(); renderServices(); renderChanges(); renderIncidents(); renderTimeline(); renderModels();
-    $("#editToken").disabled = state.preview;
-    $("#editToken").textContent = state.preview ? "Demo" : "Edit";
-    if (state.preview) $("#tokenEditor").hidden = true;
     $$('[data-view-panel]').forEach(panel => panel.classList.toggle("is-visible", panel.dataset.viewPanel === state.view));
+    renderHost();
+    renderModels();
+    switch (state.view) {
+      case "overview": renderChart(); renderSequence(); break;
+      case "timeline": renderTimeline(); break;
+      case "services": renderServices(); break;
+      case "changes": renderChanges(); break;
+      case "incidents": renderIncidents(); break;
+    }
+    $("#tokenSetting").hidden = state.preview;
+    if (state.preview) $("#tokenEditor").hidden = true;
     $$(".nav-link").forEach(button => button.classList.toggle("is-active", button.dataset.view === state.view));
   }
   function navigate(view) {
@@ -574,36 +637,45 @@
   function setupEvents() {
     $$(".nav-link").forEach(button => button.addEventListener("click", () => navigate(button.dataset.view)));
     $("#mobileMenu").addEventListener("click", () => $(".primary-nav").classList.toggle("open"));
-    $("#hostSelect").addEventListener("change", event => { state.hostId = event.target.value; if (!state.preview) loadLive(); else { state.host = state.hosts.find(host => host.id === state.hostId) || state.host; renderAll(); } });
-    $("#rangeSelect").addEventListener("change", event => { state.range = event.target.value; if (state.preview) applyFixture(state.demo || "reboots", state.fallback); else loadLive(); });
+    $("#hostSelect").addEventListener("change", event => { state.selectedPoint = null; state.hostId = event.target.value; if (!state.preview) loadLive(); else { state.host = state.hosts.find(host => host.id === state.hostId) || state.host; renderAll(); } });
+    $("#rangeSelect").addEventListener("change", event => { state.selectedPoint = null; state.range = event.target.value; if (state.preview) applyFixture(state.demo || "reboots", state.fallback); else loadLive(); });
     $$(".chart-metric").forEach(button => button.addEventListener("click", () => { state.metric = button.dataset.metric; $$(".chart-metric").forEach(item => item.classList.toggle("selected", item === button)); renderChart(); }));
     $("#askOpen").addEventListener("click", () => showDrawer("chatDrawer"));
     $("#settingsButton").addEventListener("click", () => showDrawer("settingsDrawer"));
     $("#shade").addEventListener("click", closeDrawers);
     $$('[data-close]').forEach(button => button.addEventListener("click", closeDrawers));
-    $("#hideOnboarding").addEventListener("click", () => { $("#onboarding").hidden = true; localStorage.setItem("blackbox_onboarding_hidden", "1"); });
-    if (state.demo || state.token || localStorage.getItem("blackbox_onboarding_hidden")) $("#onboarding").hidden = true;
-    $("#darkToggle").checked = localStorage.getItem("blackbox_dark") === "1";
-    document.body.classList.toggle("dark", $("#darkToggle").checked);
-    $("#darkToggle").addEventListener("change", event => { document.body.classList.toggle("dark", event.target.checked); localStorage.setItem("blackbox_dark", event.target.checked ? "1" : "0"); requestAnimationFrame(drawChart); });
+    setupAppearance();
     $("#editToken").addEventListener("click", () => { if (state.preview) return; $("#tokenEditor").hidden = !$("#tokenEditor").hidden; $("#settingsToken").value = state.token; $("#settingsToken").focus(); });
     $("#saveToken").addEventListener("click", async () => { if (!setToken($("#settingsToken").value)) return; closeDrawers(); await loadLive(); });
     $("#clearToken").addEventListener("click", () => { $("#settingsToken").value = ""; setToken(""); location.reload(); });
-    $("#tokenForm").addEventListener("submit", async event => { event.preventDefault(); if (!setToken($("#tokenInput").value)) return; $("#onboarding").hidden = true; $("#tokenInput").value = ""; await loadLive(); });
+    $("#tokenForm").addEventListener("submit", async event => { event.preventDefault(); if (!setToken($("#tokenInput").value)) return; $("#tokenInput").value = ""; await loadLive(); });
     $("#exportButton").addEventListener("click", () => { const menu = $("#exportMenu"); menu.hidden = !menu.hidden; $("#exportButton").setAttribute("aria-expanded", String(!menu.hidden)); });
     $("#exportMenu").addEventListener("click", event => { const button = event.target.closest("button[data-export]"); if (!button) return; $("#exportMenu").hidden = true; $("#exportButton").setAttribute("aria-expanded", "false"); exportData(button.dataset.export); });
     document.addEventListener("click", event => { if (!event.target.closest(".export-wrap")) { $("#exportMenu").hidden = true; $("#exportButton").setAttribute("aria-expanded", "false"); } });
-    $("#timelineExport").addEventListener("click", () => exportData("csv"));
+    $("#eventSearch").addEventListener("input", renderTimeline);
+    $("#timelineBoard").addEventListener("keydown", e => {
+      if (e.target.matches("[data-evidence]") && ["Enter"," "].includes(e.key)) { e.preventDefault(); e.target.click(); }
+    });
     $("#modelSelect").addEventListener("change", event => { state.modelId = event.target.value; });
-    $("#replayIncident").addEventListener("click", () => { navigate("timeline"); showToast("Incident replay positioned on the timeline"); });
     $("#openAllEvents").addEventListener("click", () => navigate("timeline"));
     $("#evidenceReplay").addEventListener("click", () => { closeDrawers(); navigate("timeline"); });
     $("#changeFilters").addEventListener("click", event => { const button = event.target.closest("button[data-filter]"); if (!button) return; state.filter = button.dataset.filter; $$("#changeFilters button").forEach(item => item.classList.toggle("active", item === button)); renderChanges(); });
     $("#chatForm").addEventListener("submit", async event => { event.preventDefault(); const input = $("#chatQuestion"); const value = input.value.trim(); if (!value) return; input.value = ""; await ask(value); });
     $$(".suggestion-row button").forEach(button => button.addEventListener("click", () => ask(button.dataset.question)));
     document.addEventListener("click", event => { const target = event.target.closest("[data-evidence]"); if (target) openEvidence(target.dataset.evidence); });
-    window.addEventListener("resize", () => requestAnimationFrame(drawChart));
-    document.addEventListener("keydown", event => { if (event.key === "Escape") closeDrawers(); if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") { event.preventDefault(); showDrawer("chatDrawer"); $("#chatQuestion").focus(); } });
+    window.addEventListener("resize", () => requestAnimationFrame(renderChart));
+    document.addEventListener("keydown", event => {
+      const activeDrawer = $(".chat-drawer.open, .settings-drawer.open, .evidence-drawer.open");
+      if (event.key === "Tab" && activeDrawer) {
+        const focusable = $$("button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex='-1'])", activeDrawer)
+          .filter(node => !node.closest("[hidden]") && !(node.type === "radio" && !node.checked));
+        if (!focusable.length) { event.preventDefault(); activeDrawer.focus(); return; }
+        if (event.shiftKey && document.activeElement === focusable[0]) { event.preventDefault(); focusable[focusable.length - 1].focus(); }
+        else if (!event.shiftKey && document.activeElement === focusable[focusable.length - 1]) { event.preventDefault(); focusable[0].focus(); }
+      }
+      if (event.key === "Escape") closeDrawers();
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") { event.preventDefault(); showDrawer("chatDrawer"); $("#chatQuestion").focus(); }
+    });
   }
   setupEvents();
   $("#rangeSelect").value = state.range;

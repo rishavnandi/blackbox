@@ -37,15 +37,15 @@
 
       <section class="timeline-section section-pad" id="timeline">
         <div class="section-heading">
-          <div><p class="section-index">01 / The recording</p><h1>Nothing disappears<br /><em>after the alert.</em></h1></div>
-          <p class="section-intro">Blackbox keeps the system around the moment it failed. Scrub the recording, follow the service lanes, and see what happened before the page went red.</p>
+          <div><p class="section-index">01 / The recording</p><h1>What happened<br /><em>before the reboot?</em></h1></div>
+          <p class="section-intro">Move along the chart to compare CPU usage, service restarts and journal entries on a sample host.</p>
         </div>
 
         <div class="recorder-ui">
           <div class="ui-topbar">
             <a class="brand brand-ui" href="/" aria-label="Blackbox overview"><span class="brand-mark" aria-hidden="true"><i></i><i></i></span><span>Blackbox</span></a>
-            <nav aria-label="Recording views"><a class="active" href="#timeline">Overview</a><a href="#timeline">Timeline</a><a href="#collection">Services</a><a href="#collection">Changes</a><a href="#collection">Incidents</a></nav>
-            <a class="ask-shortcut" href="#ask">Ask Blackbox <span aria-hidden="true">↗</span></a>
+            <span class="recording-label">24-hour host recording</span>
+            <a class="ask-shortcut" href="#ask">Ask this recording <span aria-hidden="true">↗</span></a>
           </div>
           <div class="ui-content">
             <div class="server-row"><div class="server-name"><span class="display-name">Loki</span><span class="live-divider"></span><span class="recording-status"><i></i>Recording</span></div><span class="range-chip">Last 24 hours <span aria-hidden="true">⌄</span></span></div>
@@ -64,39 +64,29 @@
             <div class="boot-sequence"><div class="sequence-title"><h2>Boot sequence</h2><a href="/demo/?demo=reboots">Full incident <span aria-hidden="true">↗</span></a></div><div class="sequence-event"><time>06:44:00</time><span>kernel</span><p>Initiating system reboot <em>(SIGTERM, graceful).</em></p><a href="/demo/?demo=reboots">View evidence ↗</a></div><div class="sequence-event"><time>06:44:18</time><span>systemd</span><p>Stopping 3 services <em>(forgejo, badge-api, transcriber).</em></p><a href="/demo/?demo=reboots">View evidence ↗</a></div><div class="sequence-event"><time>06:45:07</time><span>systemd</span><p>System rebooted successfully <em>(boot ID 4f2a9e3c).</em></p><a href="/demo/?demo=reboots">View evidence ↗</a></div></div>
           </div>
         </div>
-        <div class="timeline-caption"><span>Continuous recording · 24h window</span><span>Local-first / your machine / your evidence</span></div>
+        <div class="timeline-caption"><span>Continuous recording · 24h window</span><span>On-host / Linux / Docker</span></div>
       </section>
 
-      <section class="collection-section section-pad" id="collection">
-        <div class="collection-header"><div><p class="section-index">02 / The collection</p><h2>Four ways a<br /><em>system tells on itself.</em></h2></div><p>Not just a red line. Every event is kept with the log, process, container, and change that gives it context.</p></div>
-        <div class="event-grid">
-          <a class="event-card event-card-red" href="/demo/?demo=deployments"><span class="card-number">01 / CHANGE</span><span class="card-icon icon-arrow" aria-hidden="true">↗</span><h3>Deployments</h3><p>Pin the exact release to the first bad request. Know what changed, and when.</p><span class="card-link">Open recording ↗</span><div class="card-trace" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></a>
-          <a class="event-card" href="/demo/?demo=reboots"><span class="card-number">02 / HOST</span><span class="card-icon icon-power" aria-hidden="true">⏻</span><h3>Reboots</h3><p>See who asked the host to restart and what the services did next.</p><span class="card-link">Open recording ↗</span><div class="card-trace card-trace-up" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></a>
-          <a class="event-card" href="/demo/?demo=memory"><span class="card-number">03 / PRESSURE</span><span class="card-icon icon-memory" aria-hidden="true">▥</span><h3>Memory spikes</h3><p>Trace a slow climb to its process, its container, and the moment it tipped.</p><span class="card-link">Open recording ↗</span><div class="card-trace card-trace-memory" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></a>
-          <a class="event-card" href="/demo/?demo=outages"><span class="card-number">04 / IMPACT</span><span class="card-icon icon-outage" aria-hidden="true">⊗</span><h3>Outages</h3><p>Replay the requests, dependency checks, and retries around an outage.</p><span class="card-link">Open recording ↗</span><div class="card-trace card-trace-outage" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></a>
-        </div>
-        <div class="collection-foot"><span>One recording. The whole chain of events.</span><a href="/demo/?demo=deployments">Explore a sample incident <span aria-hidden="true">↗</span></a></div>
-      </section>
 
       <section class="ask-section section-pad" id="ask">
-        <div class="ask-copy"><p class="section-index">03 / The interpreter</p><h2>Ask what<br /><em>the machine saw.</em></h2><p>Ask in plain language. Blackbox answers from the recording and points to the evidence behind every detail.</p><div class="prompt-pills"><button type="button" data-question="What happened before the reboot?">Before the reboot</button><button type="button" data-question="Which service used the most memory?">Memory culprit</button></div></div>
+        <div class="ask-copy"><p class="section-index">02 / Ask the recording</p><h2>Ask about<br /><em>the incident.</em></h2><p>Try a sample question. Answers link back to evidence in the recording.</p><div class="prompt-pills"><button type="button" data-question="What happened before the reboot?">Before reboot</button><button type="button" data-question="Which service used the most memory?">Memory peak</button></div></div>
         <div class="chat-demo" aria-label="Interactive Ask Blackbox demo">
           <div class="chat-head"><span class="chat-mark"><span class="brand-mark" aria-hidden="true"><i></i><i></i></span>Ask Blackbox</span><span class="chat-context"><i></i>24h recording loaded</span></div>
-          <div class="chat-thread" id="chat-thread"><div class="chat-message chat-answer"><span class="answer-mark">B</span><p>Recording ready. I can trace the reboot, memory pressure, or the deployments that landed before the incident.</p></div></div>
+          <div class="chat-thread" id="chat-thread"><div class="chat-message chat-answer"><span class="answer-mark">B</span><p>Sample recording loaded. Ask about the reboot, memory spike, or release.</p></div></div>
           <form class="chat-form" id="ask-form"><label class="visually-hidden" for="ask-input">Ask Blackbox a question</label><input id="ask-input" type="text" placeholder="Ask about this recording…" autocomplete="off" /><button type="submit" aria-label="Send question">↗</button></form>
-          <p class="chat-footnote">Answers grounded in your local recording</p>
+          <p class="chat-footnote">Sample answers link to recorded evidence</p>
         </div>
       </section>
 
       <section class="install-section section-pad" id="install">
-        <div class="install-title"><div><p class="section-index">04 / Your machine</p><h2>Keep it<br /><em>close to home.</em></h2></div><p>Self-hosted. A small recorder for the systems you already run.</p></div>
-        <div class="install-grid"><div class="install-copy"><p>Clone the repository and run the installer. Blackbox keeps the evidence on your host and gives you a timeline you can replay when the alert is over.</p><div class="install-actions"><a class="button-light" href="https://github.com/rishavnandi/blackbox#readme" target="_blank" rel="noreferrer">Read installation guide <span aria-hidden="true">↗</span></a><a class="button-quiet" href="https://github.com/rishavnandi/blackbox" target="_blank" rel="noreferrer">View on GitHub ↗</a></div></div><div class="code-card"><div class="code-bar"><span><i></i><i></i><i></i></span><small>terminal</small><button type="button" id="copy-install">Copy <span aria-hidden="true">⧉</span></button></div><pre><code><span class="code-key">git clone</span> https://github.com/rishavnandi/blackbox.git
+        <div class="install-title"><div><p class="section-index">03 / Installation</p><h2>Run it<br /><em>on your host.</em></h2></div><p>Self-hosted on Linux with Docker Compose.</p></div>
+        <div class="install-grid"><div class="install-copy"><p>The installer starts Blackbox and stores recordings in a persistent local volume. Open the dashboard on your host when you need to review an incident.</p><div class="install-actions"><a class="button-light" href="https://github.com/rishavnandi/blackbox#readme" target="_blank" rel="noreferrer">Read installation guide <span aria-hidden="true">↗</span></a><a class="button-quiet" href="https://github.com/rishavnandi/blackbox" target="_blank" rel="noreferrer">View on GitHub ↗</a></div></div><div class="code-card"><div class="code-bar"><span><i></i><i></i><i></i></span><small>terminal</small><button type="button" id="copy-install">Copy <span aria-hidden="true">⧉</span></button></div><pre><code><span class="code-key">git clone</span> https://github.com/rishavnandi/blackbox.git
 <span class="code-key">cd</span> blackbox
 <span class="code-key">./install.sh</span></code></pre><span class="copy-toast" id="copy-toast" aria-live="polite"></span></div></div>
-        <div class="install-bottom"><span>Linux / Docker / Local first</span><span>Small footprint. Full context.</span><a href="https://github.com/rishavnandi/blackbox" target="_blank" rel="noreferrer">github.com/rishavnandi/blackbox ↗</a></div>
+        <div class="install-bottom"><span>Linux / Docker / Local first</span><span>Recordings stay in a local volume.</span><a href="https://github.com/rishavnandi/blackbox" target="_blank" rel="noreferrer">github.com/rishavnandi/blackbox ↗</a></div>
       </section>
     </main>
-    <footer class="site-footer"><a class="brand brand-footer" href="#top"><span class="brand-mark" aria-hidden="true"><i></i><i></i></span><span>Blackbox</span></a><p>For the parts of the incident you didn’t see.</p><div class="footer-links"><a href="https://github.com/rishavnandi/blackbox" target="_blank" rel="noreferrer">GitHub</a><a href="https://github.com/rishavnandi/blackbox#readme" target="_blank" rel="noreferrer">README</a><a href="#top">Back to top ↑</a></div><span class="footer-version">BB—01 · 2026</span></footer>
+    <footer class="site-footer"><a class="brand brand-footer" href="#top"><span class="brand-mark" aria-hidden="true"><i></i><i></i></span><span>Blackbox</span></a><p>Linux incident recorder</p><div class="footer-links"><a href="https://github.com/rishavnandi/blackbox#readme" target="_blank" rel="noreferrer">Installation guide</a><a href="#top">Back to top ↑</a></div><span class="footer-version">BB—01 · 2026</span></footer>
     <script src="/app.js" defer></script>
   </body>
 </html>

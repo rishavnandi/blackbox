@@ -3,13 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
-  <meta name="theme-color" content="#0e0c15">
+  <meta name="theme-color" content="#000000">
   <meta name="description" content="Blackbox — a self-hosted flight recorder for Linux and Docker.">
   <title>Blackbox — Host recorder</title>
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
-  <link rel="preload" href="./fonts/archivo-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="preload" href="./fonts/geist-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="preload" href="./fonts/geist-mono-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="./fonts/rubik-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="./fonts/ibm-plex-mono-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="./fonts/bricolage-grotesque-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
   <script src="./theme.js"></script>
   <link rel="stylesheet" href="./styles.css">
   <link rel="stylesheet" href="./models.css">
@@ -20,20 +20,19 @@
   <a class="skip-link" href="#main">Skip to content</a>
 
   <div class="app-shell" id="appShell">
-    <header class="topbar">
+    <aside class="topbar" aria-label="Workspace rail">
       <div class="topbar-inner">
-        <a class="brand" href="./" aria-label="Blackbox home">
-          <svg class="brand-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true">
-            <rect x="1.5" y="1.5" width="29" height="29" rx="7" fill="#150f23" stroke="#7553ff" stroke-width="2"/>
-            <rect x="6.5" y="6.5" width="19" height="19" rx="3.5" stroke="#d2fc31" stroke-opacity=".55" stroke-width="1.25"/>
-            <circle cx="16" cy="16" r="4.25" fill="#f04438"/>
-          </svg>
-          <span class="brand-name">BLACKBOX</span>
-          <span class="brand-tag">BB-01</span>
+        <a class="brand" href="./" aria-label="Blackbox home" title="Blackbox">
+          <span class="brand-badge" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none">
+              <rect x="3" y="3" width="18" height="18" rx="4" stroke="currentColor" stroke-width="1.8"/>
+              <circle cx="12" cy="12" r="3.4" fill="#f97583"/>
+            </svg>
+          </span>
+          <span class="brand-name">Blackbox</span>
         </a>
 
         <nav class="primary-nav" id="primaryNav" aria-label="Main navigation">
-          <span class="nav-section-label" aria-hidden="true">Recorder</span>
           <button type="button" class="nav-link is-active" data-view="overview">
             <svg class="nav-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M2.5 13.5 6.5 9.5 9.5 12 13.5 5.5 17.5 10.5"/><path d="M2.5 16.5h15"/></svg>
             <span>Overview</span>
@@ -58,224 +57,235 @@
         </nav>
 
         <div class="top-actions">
-          <button type="button" class="ask-button" id="askOpen" aria-controls="chatDrawer" aria-expanded="false">
-            <span class="ask-label">Ask<span class="ask-name"> Blackbox</span></span>
-            <kbd class="kbd-hint" aria-hidden="true">⌘K</kbd>
-          </button>
-
-          <div class="utility-row">
-            <div class="export-wrap">
-              <button type="button" class="icon-button" id="exportButton" title="Export recorder data" aria-label="Export recorder data" aria-haspopup="menu" aria-expanded="false">
-                <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3.25v9m0 0 3.25-3.25M10 12.25 6.75 9M4 13.75v2a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1v-2"/></svg>
-                <span class="util-label">Export</span>
-              </button>
-              <div class="export-menu" id="exportMenu" role="menu" aria-hidden="true">
-                <button type="button" role="menuitem" data-export="json">
-                  <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 3.5c-1 0-1.5.5-1.5 1.5v1.5c0 .7-.4 1.2-1 1.5.6.3 1 .8 1 1.5V11c0 1 .5 1.5 1.5 1.5M10.5 3.5c1 0 1.5.5 1.5 1.5v1.5c0 .7.4 1.2 1 1.5-.6.3-1 .8-1 1.5V11c0 1-.5 1.5-1.5 1.5"/></svg>
-                  <span>Download JSON</span>
-                </button>
-                <button type="button" role="menuitem" data-export="csv">
-                  <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2.5" y="3" width="11" height="10" rx="1.5"/><path d="M2.5 6.5h11M6.5 6.5V13M10 6.5V13"/></svg>
-                  <span>Download metrics CSV</span>
-                </button>
-                <button type="button" role="menuitem" data-export="markdown">
-                  <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4.5h10M3 8h7M3 11.5h9"/></svg>
-                  <span>Download Markdown</span>
-                </button>
-                <button type="button" role="menuitem" data-export="pdf">
-                  <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6V2.75h7V6M4.5 11.5H3a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v3.5a1 1 0 0 1-1 1h-1.5"/><rect x="4.5" y="9.5" width="7" height="4" rx=".5"/></svg>
-                  <span>Print / Save PDF</span>
-                </button>
-              </div>
-            </div>
-
-            <button type="button" class="icon-button" id="settingsButton" title="Settings" aria-label="Settings" aria-controls="settingsDrawer" aria-expanded="false">
-              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 6h7M14.5 6h2M3.5 14h3M10.5 14h6"/><circle cx="12.5" cy="6" r="2"/><circle cx="8.5" cy="14" r="2"/></svg>
-              <span class="util-label">Settings</span>
+          <div class="export-wrap">
+            <button type="button" class="icon-button" id="exportButton" title="Export recorder data" aria-label="Export recorder data" aria-haspopup="menu" aria-expanded="false">
+              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3.25v9m0 0 3.25-3.25M10 12.25 6.75 9M4 13.75v2a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1v-2"/></svg>
+              <span class="rail-caption">Export</span>
             </button>
+            <div class="export-menu" id="exportMenu" role="menu" aria-hidden="true">
+              <button type="button" role="menuitem" data-export="json">
+                <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 3.5c-1 0-1.5.5-1.5 1.5v1.5c0 .7-.4 1.2-1 1.5.6.3 1 .8 1 1.5V11c0 1 .5 1.5 1.5 1.5M10.5 3.5c1 0 1.5.5 1.5 1.5v1.5c0 .7.4 1.2 1 1.5-.6.3-1 .8-1 1.5V11c0 1-.5 1.5-1.5 1.5"/></svg>
+                <span>Download JSON</span>
+              </button>
+              <button type="button" role="menuitem" data-export="csv">
+                <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2.5" y="3" width="11" height="10" rx="1.5"/><path d="M2.5 6.5h11M6.5 6.5V13M10 6.5V13"/></svg>
+                <span>Download metrics CSV</span>
+              </button>
+              <button type="button" role="menuitem" data-export="markdown">
+                <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4.5h10M3 8h7M3 11.5h9"/></svg>
+                <span>Download Markdown</span>
+              </button>
+              <button type="button" role="menuitem" data-export="pdf">
+                <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6V2.75h7V6M4.5 11.5H3a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v3.5a1 1 0 0 1-1 1h-1.5"/><rect x="4.5" y="9.5" width="7" height="4" rx=".5"/></svg>
+                <span>Print / Save PDF</span>
+              </button>
+            </div>
           </div>
+
+          <button type="button" class="icon-button" id="settingsButton" title="Settings" aria-label="Settings" aria-controls="settingsDrawer" aria-expanded="false">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 6h7M14.5 6h2M3.5 14h3M10.5 14h6"/><circle cx="12.5" cy="6" r="2"/><circle cx="8.5" cy="14" r="2"/></svg>
+            <span class="rail-caption">Settings</span>
+          </button>
 
           <button type="button" class="icon-button mobile-menu" id="mobileMenu" aria-label="Toggle navigation" aria-controls="primaryNav" aria-expanded="false">
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 6h13M3.5 10h13M3.5 14h13"/></svg>
           </button>
         </div>
       </div>
-    </header>
+    </aside>
 
-    <main id="main" class="main-wrap">
-      <section class="auth-notice" id="authNotice" hidden aria-labelledby="authTitle">
-        <div class="auth-card">
-          <div class="auth-head">
-            <div class="auth-mark" aria-hidden="true">
-              <svg viewBox="0 0 32 32" fill="none">
-                <rect x="1.5" y="1.5" width="29" height="29" rx="7" fill="#150f23" stroke="#7553ff" stroke-width="2"/>
-                <rect x="6.5" y="6.5" width="19" height="19" rx="3.5" stroke="#d2fc31" stroke-opacity=".55" stroke-width="1.25"/>
-                <circle cx="16" cy="16" r="4.25" fill="#f04438"/>
-              </svg>
-            </div>
-            <span class="auth-badge">LOCAL AUTH</span>
+    <div class="workspace">
+      <div class="subbar">
+        <div class="subbar-inner">
+          <div class="breadcrumb" aria-label="Current section">
+            <span class="crumb-root">Blackbox</span>
+            <span class="crumb-sep" aria-hidden="true">/</span>
+            <strong id="viewCrumb">Overview</strong>
           </div>
-          <h1 id="authTitle">CONNECT TO BLACKBOX</h1>
-          <p>Enter the recorder token from <code>BLACKBOX_TOKEN</code> in your server’s <code>.env</code> file.</p>
-          <form id="tokenForm">
-            <label class="sr-only" for="tokenInput">Recorder token</label>
-            <input id="tokenInput" name="token" type="password" placeholder="Paste BLACKBOX_TOKEN" autocomplete="off">
-            <button type="submit">Connect</button>
-          </form>
-          <a class="auth-demo-link" href="?demo=reboots">Explore sample data →</a>
+
+          <button type="button" class="ask-button" id="askOpen" aria-controls="chatDrawer" aria-expanded="false">
+            <svg class="ask-prism" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.25 13.75 13H2.25L8 2.25Z"/><path d="M8 6.5 10.6 11.2H5.4L8 6.5Z"/></svg>
+            <span>Ask<span class="ask-name"> Blackbox</span></span>
+            <kbd class="kbd-hint" aria-hidden="true">⌘K</kbd>
+          </button>
         </div>
-      </section>
+      </div>
 
-      <section class="view" id="view-overview" data-view-panel="overview">
-        <div class="host-heading">
-          <div class="host-identity">
-            <div class="host-title-wrap">
-              <h1 id="hostName">Recorder</h1>
-              <span class="status-pill" id="hostStatusPill"><i class="status-dot" id="hostStatusDot" aria-hidden="true"></i><span id="hostStatus">Recording</span></span>
-              <span class="preview-pill" id="previewPill" hidden>Demo</span>
+      <main id="main" class="main-wrap">
+        <section class="auth-notice" id="authNotice" hidden aria-labelledby="authTitle">
+          <div class="auth-card">
+            <div class="auth-head">
+              <div class="auth-mark" aria-hidden="true">
+                <svg viewBox="0 0 32 32" fill="none">
+                  <rect x="1.5" y="1.5" width="29" height="29" rx="7" fill="#09090d" stroke="#7553ff" stroke-width="2"/>
+                  <rect x="6.5" y="6.5" width="19" height="19" rx="3.5" stroke="#7553ff" stroke-opacity=".45" stroke-width="1.25"/>
+                  <circle cx="16" cy="16" r="4.25" fill="#f97583"/>
+                </svg>
+              </div>
+              <span class="auth-badge">Local recorder</span>
             </div>
-            <p class="host-meta" id="hostMeta"></p>
+            <h1 id="authTitle">Connect to Blackbox</h1>
+            <p>Enter the recorder token from <code>BLACKBOX_TOKEN</code> in your server’s <code>.env</code> file.</p>
+            <form id="tokenForm">
+              <label class="sr-only" for="tokenInput">Recorder token</label>
+              <input id="tokenInput" name="token" type="password" placeholder="Paste BLACKBOX_TOKEN" autocomplete="off">
+              <button type="submit">Connect</button>
+            </form>
+            <a class="auth-demo-link" href="?demo=reboots">Explore sample data →</a>
           </div>
-
-          <div class="heading-actions">
-            <label class="sr-only" for="hostSelect">Select host</label>
-            <select class="select-control host-select" id="hostSelect" aria-label="Select host"><option value="loki">Loki</option></select>
-            <label class="sr-only" for="rangeSelect">Time range</label>
-            <select class="select-control range-select" id="rangeSelect" aria-label="Time range">
-              <option value="6h">Last 6 hours</option>
-              <option value="24h" selected>Last 24 hours</option>
-              <option value="7d">Last 7 days</option>
-            </select>
-          </div>
-        </div>
-
-        <div class="metric-strip" aria-label="Current host metrics">
-          <div class="metric-card" data-tone="teal">
-            <div class="metric-top">
-              <span class="metric-label">CPU</span>
-              <span class="metric-sub" id="cpuSub">Load —</span>
-            </div>
-            <strong class="metric-val" id="cpuValue">0%</strong>
-            <div class="meter-track" aria-hidden="true"><span class="meter-fill" id="cpuBar"></span></div>
-          </div>
-
-          <div class="metric-card" data-tone="violet">
-            <div class="metric-top">
-              <span class="metric-label">Memory</span>
-              <span class="metric-sub" id="memorySub">—</span>
-            </div>
-            <strong class="metric-val" id="memoryValue">0 / 0 GB</strong>
-            <div class="meter-track" aria-hidden="true"><span class="meter-fill is-memory" id="memoryBar"></span></div>
-          </div>
-
-          <div class="metric-card" data-tone="amber">
-            <div class="metric-top">
-              <span class="metric-label">Disk</span>
-              <span class="metric-sub" id="diskSub">—</span>
-            </div>
-            <strong class="metric-val" id="diskValue">0 / 0 GB</strong>
-            <div class="meter-track" aria-hidden="true"><span class="meter-fill is-disk" id="diskBar"></span></div>
-          </div>
-
-          <div class="metric-card" data-tone="lime">
-            <div class="metric-top">
-              <span class="metric-label">Containers</span>
-              <span class="metric-sub" id="containerSub">—</span>
-            </div>
-            <strong class="metric-val" id="containerValue">0 running</strong>
-            <div class="meter-track" aria-hidden="true"><span class="meter-fill is-ok" id="probeBar"></span></div>
-          </div>
-        </div>
-
-        <section class="panel chart-section" aria-label="Host telemetry chart">
-          <div class="chart-toolbar">
-            <div class="chart-heading">
-              <div class="chart-legend"><span class="legend-dot" id="legendDot" aria-hidden="true"></span><span id="chartLegendText">CPU utilization</span></div>
-              <span class="chart-stats" id="chartStats"></span>
-            </div>
-
-            <div class="chart-controls" role="group" aria-label="Chart metric">
-              <button type="button" class="chart-metric selected" data-metric="cpu_percent" aria-pressed="true">CPU</button>
-              <button type="button" class="chart-metric" data-metric="memory" aria-pressed="false">Memory</button>
-              <button type="button" class="chart-metric" data-metric="load1" aria-pressed="false">Load</button>
-            </div>
-          </div>
-
-          <div class="chart-wrap" id="chartWrap">
-            <canvas id="metricsChart" tabindex="0" aria-describedby="chartHelp" aria-label="CPU utilization over time"></canvas>
-            <span id="chartHelp" class="sr-only">Use left and right arrow keys to inspect a recorded sample. Escape clears the selection.</span>
-            <div hidden class="chart-marker" id="chartMarker"><span class="marker-label"></span></div>
-            <div class="chart-tooltip" id="chartTooltip" role="status"></div>
-          </div>
-          <div class="chart-ticks" id="chartTicks"></div>
         </section>
 
-        <section class="panel sequence-section" id="sequenceSection">
-          <div class="panel-head">
-            <h2>Boot sequence</h2>
-            <button type="button" class="subtle-link" id="openAllEvents">Full timeline →</button>
+        <section class="view" id="view-overview" data-view-panel="overview">
+          <div class="host-heading">
+            <div class="host-identity">
+              <div class="host-title-wrap">
+                <h1 id="hostName">Recorder</h1>
+                <span class="status-pill" id="hostStatusPill"><i class="status-dot" id="hostStatusDot" aria-hidden="true"></i><span id="hostStatus">Recording</span></span>
+                <span class="preview-pill" id="previewPill" hidden>Demo</span>
+              </div>
+              <p class="host-meta" id="hostMeta"></p>
+            </div>
+
+            <div class="heading-actions joined-filters">
+              <label class="sr-only" for="hostSelect">Select host</label>
+              <select class="select-control host-select" id="hostSelect" aria-label="Select host"><option value="loki">Loki</option></select>
+              <label class="sr-only" for="rangeSelect">Time range</label>
+              <select class="select-control range-select" id="rangeSelect" aria-label="Time range">
+                <option value="6h">Last 6 hours</option>
+                <option value="24h" selected>Last 24 hours</option>
+                <option value="7d">Last 7 days</option>
+              </select>
+            </div>
           </div>
-          <div class="sequence-list" id="sequenceList"></div>
+
+          <div class="metric-strip" aria-label="Current host metrics">
+            <div class="metric-card">
+              <div class="metric-top">
+                <span class="metric-label"><i class="metric-dot is-cpu" aria-hidden="true"></i>CPU</span>
+                <span class="metric-sub" id="cpuSub">Load —</span>
+              </div>
+              <strong class="metric-val" id="cpuValue">0%</strong>
+              <div class="meter-track" aria-hidden="true"><span class="meter-fill" id="cpuBar"></span></div>
+            </div>
+
+            <div class="metric-card">
+              <div class="metric-top">
+                <span class="metric-label"><i class="metric-dot is-memory" aria-hidden="true"></i>Memory</span>
+                <span class="metric-sub" id="memorySub">—</span>
+              </div>
+              <strong class="metric-val" id="memoryValue">0 / 0 GB</strong>
+              <div class="meter-track" aria-hidden="true"><span class="meter-fill is-memory" id="memoryBar"></span></div>
+            </div>
+
+            <div class="metric-card">
+              <div class="metric-top">
+                <span class="metric-label"><i class="metric-dot is-disk" aria-hidden="true"></i>Disk</span>
+                <span class="metric-sub" id="diskSub">—</span>
+              </div>
+              <strong class="metric-val" id="diskValue">0 / 0 GB</strong>
+              <div class="meter-track" aria-hidden="true"><span class="meter-fill is-disk" id="diskBar"></span></div>
+            </div>
+
+            <div class="metric-card">
+              <div class="metric-top">
+                <span class="metric-label"><i class="metric-dot is-ok" aria-hidden="true"></i>Containers</span>
+                <span class="metric-sub" id="containerSub">—</span>
+              </div>
+              <strong class="metric-val" id="containerValue">0 running</strong>
+              <div class="meter-track" aria-hidden="true"><span class="meter-fill is-ok" id="probeBar"></span></div>
+            </div>
+          </div>
+
+          <section class="panel chart-section" aria-label="Host telemetry chart">
+            <div class="chart-toolbar">
+              <div class="chart-heading">
+                <div class="chart-legend"><span class="legend-dot" id="legendDot" aria-hidden="true"></span><span id="chartLegendText">CPU utilization</span></div>
+                <span class="chart-stats" id="chartStats"></span>
+              </div>
+
+              <div class="chart-controls" role="group" aria-label="Chart metric">
+                <button type="button" class="chart-metric selected" data-metric="cpu_percent" aria-pressed="true">CPU</button>
+                <button type="button" class="chart-metric" data-metric="memory" aria-pressed="false">Memory</button>
+                <button type="button" class="chart-metric" data-metric="load1" aria-pressed="false">Load</button>
+              </div>
+            </div>
+
+            <div class="chart-wrap" id="chartWrap">
+              <canvas id="metricsChart" tabindex="0" aria-describedby="chartHelp" aria-label="CPU utilization over time"></canvas>
+              <span id="chartHelp" class="sr-only">Use left and right arrow keys to inspect a recorded sample. Escape clears the selection.</span>
+              <div hidden class="chart-marker" id="chartMarker"><span class="marker-label"></span></div>
+              <div class="chart-tooltip" id="chartTooltip" role="status"></div>
+            </div>
+            <div class="chart-ticks" id="chartTicks"></div>
+          </section>
+
+          <section class="panel sequence-section" id="sequenceSection">
+            <div class="panel-head">
+              <h2>Boot sequence</h2>
+              <button type="button" class="subtle-link" id="openAllEvents">Full timeline →</button>
+            </div>
+            <div class="sequence-list" id="sequenceList"></div>
+          </section>
+
+          <div class="dashboard-foot">
+            <span id="updatedAt"></span>
+            <span class="foot-hint">Arrow keys scrub chart · ⌘K asks Blackbox</span>
+          </div>
         </section>
 
-        <div class="dashboard-foot">
-          <span id="updatedAt"></span>
-          <span class="foot-hint">Arrow keys scrub chart · ⌘K asks Blackbox</span>
-        </div>
-      </section>
+        <section class="view" id="view-timeline" data-view-panel="timeline">
+          <div class="page-heading">
+            <div>
+              <h1>Timeline</h1>
+              <p class="page-sub">Chronological host incidents, container changes, and systemd journal entries.</p>
+            </div>
+            <div class="search-field">
+              <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg>
+              <input type="search" id="eventSearch" placeholder="Filter events…" aria-label="Search events">
+            </div>
+          </div>
+          <div class="event-types" id="eventTypes" role="group" aria-label="Event source"></div>
+          <div class="panel timeline-board" id="timelineBoard"></div>
+        </section>
 
-      <section class="view" id="view-timeline" data-view-panel="timeline">
-        <div class="page-heading">
-          <div>
-            <h1>Timeline</h1>
-            <p class="page-sub">Chronological host incidents, container changes, and systemd journal entries.</p>
+        <section class="view" id="view-services" data-view-panel="services">
+          <div class="page-heading">
+            <div>
+              <h1>Services</h1>
+              <p class="page-sub">Tracked Docker containers and independent health probes on this host.</p>
+            </div>
+            <span class="page-meta" id="serviceMeta">0 services tracked</span>
           </div>
-          <div class="search-field">
-            <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg>
-            <input type="search" id="eventSearch" placeholder="Filter events…" aria-label="Search events">
+          <div class="panel table-scroll" tabindex="0" role="region" aria-label="Tracked services">
+            <div class="service-table" id="serviceTable"></div>
           </div>
-        </div>
-        <div class="event-types" id="eventTypes" role="group" aria-label="Event source"></div>
-        <div class="panel timeline-board" id="timelineBoard"></div>
-      </section>
+        </section>
 
-      <section class="view" id="view-services" data-view-panel="services">
-        <div class="page-heading">
-          <div>
-            <h1>Services</h1>
-            <p class="page-sub">Tracked Docker containers and independent health probes on this host.</p>
+        <section class="view" id="view-changes" data-view-panel="changes">
+          <div class="page-heading">
+            <div>
+              <h1>Changes</h1>
+              <p class="page-sub">Deployments, container restarts, package updates, and watched config diffs.</p>
+            </div>
+            <div class="segmented" id="changeFilters" role="group" aria-label="Filter change category">
+              <button type="button" class="active" data-filter="all">All</button>
+            </div>
           </div>
-          <span class="page-meta" id="serviceMeta">0 services tracked</span>
-        </div>
-        <div class="panel table-scroll" tabindex="0" role="region" aria-label="Tracked services">
-          <div class="service-table" id="serviceTable"></div>
-        </div>
-      </section>
+          <div class="panel change-list" id="changeList"></div>
+        </section>
 
-      <section class="view" id="view-changes" data-view-panel="changes">
-        <div class="page-heading">
-          <div>
-            <h1>Changes</h1>
-            <p class="page-sub">Deployments, container restarts, package updates, and watched config diffs.</p>
+        <section class="view" id="view-incidents" data-view-panel="incidents">
+          <div class="page-heading">
+            <div>
+              <h1>Incidents</h1>
+              <p class="page-sub">Recorded outages, host reboots, and threshold breaches.</p>
+            </div>
+            <span class="incident-count" id="incidentCount">All clear</span>
           </div>
-          <div class="segmented" id="changeFilters" role="group" aria-label="Filter change category">
-            <button type="button" class="active" data-filter="all">All</button>
-          </div>
-        </div>
-        <div class="panel change-list" id="changeList"></div>
-      </section>
-
-      <section class="view" id="view-incidents" data-view-panel="incidents">
-        <div class="page-heading">
-          <div>
-            <h1>Incidents</h1>
-            <p class="page-sub">Recorded outages, host reboots, and threshold breaches.</p>
-          </div>
-          <span class="incident-count" id="incidentCount">All clear</span>
-        </div>
-        <div class="panel incident-list" id="incidentList"></div>
-      </section>
-    </main>
+          <div class="panel incident-list" id="incidentList"></div>
+        </section>
+      </main>
+    </div>
   </div>
 
   <div class="shade" id="shade" hidden></div>

@@ -20,5 +20,5 @@
   document.documentElement.dataset.resolvedTheme = dark ? "dark" : "light";
   document.documentElement.style.colorScheme = dark ? "dark" : "light";
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.content = dark ? "#0e0c15" : "#f4f4f0";
+  if (meta) meta.content = dark ? "#000000" : "#ffffff";
 })();

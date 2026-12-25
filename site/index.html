@@ -3,14 +3,14 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#0e0c15" />
+    <meta name="theme-color" content="#000000" />
     <meta name="color-scheme" content="dark" />
     <meta name="description" content="Blackbox is a self-hosted flight recorder for Linux and Docker. Continuously capture host metrics, container lifecycle events, and systemd journal logs in one local timeline." />
     <title>Blackbox — Flight recorder for Linux and Docker</title>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-    <link rel="preload" href="/fonts/archivo-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="preload" href="/fonts/geist-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="preload" href="/fonts/geist-mono-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/bricolage-grotesque-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/rubik-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/ibm-plex-mono-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="/styles.css" />
   </head>
   <body>
@@ -20,12 +20,11 @@
       <div class="container header-inner">
         <a class="brand" href="#top" aria-label="Blackbox home">
           <svg class="brand-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true">
-            <rect x="1.5" y="1.5" width="29" height="29" rx="7" fill="#150f23" stroke="#7553ff" stroke-width="2" />
-            <rect x="6.5" y="6.5" width="19" height="19" rx="3.5" stroke="#d2fc31" stroke-opacity=".55" stroke-width="1.25" />
-            <circle cx="16" cy="16" r="4.25" fill="#f04438" />
+            <rect x="1.5" y="1.5" width="29" height="29" rx="7" fill="#09090d" stroke="#7553ff" stroke-width="2" />
+            <rect x="6.5" y="6.5" width="19" height="19" rx="3.5" stroke="#7553ff" stroke-opacity=".45" stroke-width="1.25" />
+            <circle cx="16" cy="16" r="4.25" fill="#f97583" />
           </svg>
           <span class="brand-name">BLACKBOX</span>
-          <span class="brand-tag">BB-01</span>
         </a>
 
         <nav class="site-nav" id="siteNav" aria-label="Main navigation">
@@ -40,7 +39,8 @@
         </nav>
 
         <div class="header-actions">
-          <a class="btn btn-lime btn-sm" href="#install">Deploy</a>
+          <a class="btn btn-pink-outline btn-sm" href="#demo">Live demo</a>
+          <a class="btn btn-white btn-sm" href="#install">Deploy</a>
           <button type="button" class="icon-btn nav-toggle" id="navToggle" aria-label="Toggle navigation" aria-controls="siteNav" aria-expanded="false">
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 6h13M3.5 10h13M3.5 14h13" /></svg>
           </button>
@@ -50,67 +50,85 @@
 
     <main id="main">
       <section class="hero" aria-labelledby="hero-heading">
-        <div class="container hero-grid">
-          <div class="hero-copy">
-            <div class="status-pill">
+        <div class="hero-ambient" aria-hidden="true">
+          <svg class="hero-glints" viewBox="0 0 1200 420" fill="none">
+            <path d="M138 78v14M131 85h14" stroke="#7553ff" stroke-width="1.6" stroke-linecap="round" opacity=".55" />
+            <path d="M1045 64l9 9M1054 64l-9 9" stroke="#f97583" stroke-width="1.6" stroke-linecap="round" opacity=".55" />
+            <circle cx="962" cy="186" r="3" fill="#7553ff" opacity=".45" />
+            <path d="M214 238l8 8M222 238l-8 8" stroke="#b392f0" stroke-width="1.4" stroke-linecap="round" opacity=".35" />
+            <path d="M1092 272v12M1086 278h12" stroke="#7553ff" stroke-width="1.5" stroke-linecap="round" opacity=".4" />
+          </svg>
+        </div>
+
+        <div class="container">
+          <div class="hero-center">
+            <a class="announcement-pill" href="#install">
               <span class="rec-dot" aria-hidden="true"></span>
-              <span>Self-hosted · Linux &amp; Docker · OpenCode v2</span>
-            </div>
+              <span>Blackbox BB-01 · Linux &amp; Docker flight recorder with OpenCode v2 &amp; MCP</span>
+              <svg class="inline-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8h9M8.5 4l4 4-4 4" /></svg>
+            </a>
 
             <h1 id="hero-heading">
-              THE FLIGHT RECORDER FOR <span class="hl-lime">LINUX &amp; DOCKER.</span>
+              Servers <span class="hl-pink">break,<svg class="pink-squiggle" viewBox="0 0 180 14" fill="none" aria-hidden="true"><path d="M3 10.5c34-6 78-7.5 118-3.5 18 1.8 36 1.5 56-2.5" stroke="#f97583" stroke-width="3.2" stroke-linecap="round" /></svg></span> keep the flight tape.
             </h1>
 
             <p class="hero-subhead">
-              Record host telemetry, container lifecycle events, health probes, and systemd journal logs on one local clock—so every reboot, spike, or outage leaves exact evidence.
+              Self-hosted host telemetry, Docker lifecycle events, health probes, and systemd journal logs recorded on one local clock—so every reboot or outage leaves exact evidence.
             </p>
 
             <div class="hero-cta">
-              <a class="btn btn-lime" href="#install">
-                Deploy on Linux
-                <svg class="inline-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8h9M8.5 4l4 4-4 4" /></svg>
-              </a>
-              <a class="btn btn-outline-light" href="#demo">Inspect live console</a>
-            </div>
-
-            <div class="scenario-strip" aria-label="Replay recorded incident scenarios">
-              <span class="scenario-heading">Jump to a recorded incident</span>
-              <div class="scenario-pills">
-                <a class="scenario-pill is-active" href="#demo" data-scenario="reboots" data-tone="crimson" aria-current="true">
-                  <span class="pill-bar" aria-hidden="true"></span>
-                  <span class="pill-index">01</span>
-                  <span class="pill-label">Host reboot</span>
-                  <svg class="pill-spark" viewBox="0 0 40 16" aria-hidden="true"><path d="M1 12h7l3-2 4 3 4-9 3 9h5l3-10 3 9 6-1" /></svg>
-                </a>
-                <a class="scenario-pill" href="#demo" data-scenario="deployments" data-tone="violet">
-                  <span class="pill-bar" aria-hidden="true"></span>
-                  <span class="pill-index">02</span>
-                  <span class="pill-label">Deployments</span>
-                  <svg class="pill-spark" viewBox="0 0 40 16" aria-hidden="true"><path d="M1 12h9V9h5v3h6V4h7v8h5V8h6" /></svg>
-                </a>
-                <a class="scenario-pill" href="#demo" data-scenario="memory" data-tone="amber">
-                  <span class="pill-bar" aria-hidden="true"></span>
-                  <span class="pill-index">03</span>
-                  <span class="pill-label">Memory spike</span>
-                  <svg class="pill-spark" viewBox="0 0 40 16" aria-hidden="true"><path d="M1 14l7-1 5-2 6-2 6-3 5-4 3 1 2 10 4-1" /></svg>
-                </a>
-                <a class="scenario-pill" href="#demo" data-scenario="outages" data-tone="teal">
-                  <span class="pill-bar" aria-hidden="true"></span>
-                  <span class="pill-index">04</span>
-                  <span class="pill-label">Outage</span>
-                  <svg class="pill-spark" viewBox="0 0 40 16" aria-hidden="true"><path d="M1 5h11l1 9h12l1-9h13" /></svg>
-                </a>
-              </div>
+              <a class="btn btn-white" href="#install">Deploy on Linux</a>
+              <a class="btn btn-pink-outline" href="#demo">Inspect live console</a>
             </div>
           </div>
 
-          <div class="hero-visual">
-            <div class="hardware-card">
-              <div class="hardware-bar">
-                <span class="hardware-code">MODEL BB-01 // ON-HOST</span>
-                <span class="hardware-rec"><i aria-hidden="true"></i>REC ACTIVE</span>
+          <div class="hero-stage">
+            <div class="stage-col">
+              <article class="telemetry-card">
+                <div class="tcard-head">
+                  <span class="tcard-title">Host Telemetry</span>
+                  <span class="tcard-badge is-violet">10s SQLite</span>
+                </div>
+                <div class="tcard-spark">
+                  <svg viewBox="0 0 240 62" fill="none" aria-hidden="true">
+                    <defs>
+                      <linearGradient id="spFill" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stop-color="#7553ff" stop-opacity=".35" />
+                        <stop offset="100%" stop-color="#7553ff" stop-opacity="0" />
+                      </linearGradient>
+                    </defs>
+                    <path d="M0 44h240M0 24h240" stroke="#221f33" stroke-dasharray="2 4" />
+                    <path d="M4 50 22 46 40 48 58 34 76 46 94 20 110 42 128 45 148 16 164 47 186 43 206 36 226 44 236 41V60H4Z" fill="url(#spFill)" />
+                    <path d="M4 50 22 46 40 48 58 34 76 46 94 20 110 42 128 45 148 16 164 47 186 43 206 36 226 44 236 41" stroke="#7553ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                    <line x1="148" y1="6" x2="148" y2="58" stroke="#f97583" stroke-width="1.25" />
+                    <circle cx="148" cy="16" r="3.5" fill="#f97583" />
+                  </svg>
+                </div>
+                <div class="tcard-foot">
+                  <span>CPU peak 39.8%</span>
+                  <span class="tcard-pink">10:08 Reboot</span>
+                </div>
+              </article>
+
+              <article class="telemetry-card">
+                <div class="tcard-head">
+                  <span class="tcard-title">Docker &amp; Probes</span>
+                  <span class="tcard-badge is-green">3/3 up</span>
+                </div>
+                <ul class="tcard-list">
+                  <li><i class="lvl-bar is-green" aria-hidden="true"></i><code>code-forge</code><span>34 ms</span></li>
+                  <li><i class="lvl-bar is-green" aria-hidden="true"></i><code>badge-api</code><span>21 ms</span></li>
+                  <li><i class="lvl-bar is-orange" aria-hidden="true"></i><code>media-worker</code><span>1.8 GB</span></li>
+                </ul>
+              </article>
+            </div>
+
+            <div class="hardware-center">
+              <div class="hardware-top">
+                <span>MODEL BB-01 // ON-HOST</span>
+                <span class="hardware-rec"><i aria-hidden="true"></i>REC</span>
               </div>
-              <div class="hardware-stage">
+              <div class="hardware-frame">
                 <div class="hardware-glow" aria-hidden="true"></div>
                 <img
                   class="hardware-image"
@@ -121,38 +139,60 @@
                   fetchpriority="high"
                 />
               </div>
-              <dl class="spec-rail" aria-label="Recorder specifications">
-                <div>
-                  <dt>Sampling</dt>
-                  <dd>10s interval</dd>
-                </div>
-                <div>
-                  <dt>Storage</dt>
-                  <dd>Local SQLite</dd>
-                </div>
-                <div>
-                  <dt>Retention</dt>
-                  <dd>30d default</dd>
-                </div>
-                <div>
-                  <dt>Binding</dt>
-                  <dd>127.0.0.1:7310</dd>
-                </div>
+              <dl class="hardware-specs" aria-label="Recorder specifications">
+                <div><dt>Interval</dt><dd>10s</dd></div>
+                <div><dt>Store</dt><dd>SQLite</dd></div>
+                <div><dt>Bind</dt><dd>127.0.0.1:7310</dd></div>
               </dl>
+            </div>
+
+            <div class="stage-col">
+              <article class="telemetry-card root-card">
+                <div class="tcard-head">
+                  <span class="tcard-title">Ask Blackbox</span>
+                  <span class="tcard-badge is-pink">Root Cause</span>
+                </div>
+                <p class="root-error">HostRebootObserved</p>
+                <p class="root-desc">Correlated kernel shutdown, 3 Docker restarts, and boot ID <code>4f2a9e3c</code>.</p>
+                <ul class="root-steps">
+                  <li>
+                    <span class="step-label">kernel · SIGTERM graceful reboot</span>
+                    <span class="step-bar"><i style="width:92%"></i></span>
+                  </li>
+                  <li>
+                    <span class="step-label">systemd · 3 containers stopped</span>
+                    <span class="step-bar is-orange"><i style="width:68%"></i></span>
+                  </li>
+                  <li>
+                    <span class="step-label">probes · recovered in 67s</span>
+                    <span class="step-bar is-green"><i style="width:100%"></i></span>
+                  </li>
+                </ul>
+              </article>
+
+              <div class="scenario-panel" aria-label="Jump to recorded incident">
+                <span class="scenario-label">Replay incident</span>
+                <div class="scenario-pills">
+                  <a class="scenario-pill is-active" href="#demo" data-scenario="reboots" aria-current="true"><i class="lvl-bar is-pink" aria-hidden="true"></i>Host reboot</a>
+                  <a class="scenario-pill" href="#demo" data-scenario="deployments"><i class="lvl-bar is-violet" aria-hidden="true"></i>Deployments</a>
+                  <a class="scenario-pill" href="#demo" data-scenario="memory"><i class="lvl-bar is-orange" aria-hidden="true"></i>Memory spike</a>
+                  <a class="scenario-pill" href="#demo" data-scenario="outages"><i class="lvl-bar is-red" aria-hidden="true"></i>Outage</a>
+                </div>
+              </div>
             </div>
           </div>
         </div>
       </section>
 
-      <section class="section exhibit-band" id="demo" aria-labelledby="demo-heading">
+      <section class="section" id="demo" aria-labelledby="demo-heading">
         <div class="container">
           <div class="section-header">
-            <div>
-              <p class="eyebrow">01 / LIVE CONSOLE</p>
-              <h2 id="demo-heading">SCRUB THE FULL INCIDENT WINDOW.</h2>
-            </div>
+            <h2 id="demo-heading">
+              Scrub the full<br />
+              <span class="hl-pink-line">incident window.</span>
+            </h2>
             <p class="section-lead">
-              The live Blackbox console running on sample recordings. Switch incident replays, inspect raw evidence records, or toggle between dark and light themes.
+              The live Blackbox console running on sample recordings. Switch incident replays, inspect raw evidence records, or switch between AMOLED dark and Sentry light mode inside Settings.
             </p>
           </div>
 
@@ -192,13 +232,13 @@
         </div>
       </section>
 
-      <section class="section daylight-band" id="recording" aria-labelledby="recording-heading">
+      <section class="section" id="recording" aria-labelledby="recording-heading">
         <div class="container">
           <div class="section-header">
-            <div>
-              <p class="eyebrow">02 / EVIDENCE ON ONE CLOCK</p>
-              <h2 id="recording-heading">METRICS, CONTAINERS, AND JOURNAL TOGETHER.</h2>
-            </div>
+            <h2 id="recording-heading">
+              Metrics, containers, and<br />
+              <span class="hl-pink-line">journal on one clock.</span>
+            </h2>
             <p class="section-lead">
               No SaaS ingestion bills, no scattered tabs, and no missing context after a crash. Blackbox correlates the exact signals you SSH in to hunt down.
             </p>
@@ -206,11 +246,15 @@
 
           <div class="cap-grid">
             <a class="cap-card" href="/demo/?demo=reboots&amp;view=overview">
-              <div class="cap-top">
-                <span class="cap-icon tone-teal" aria-hidden="true">
+              <div class="cap-head">
+                <span class="widget-tile tile-violet" aria-hidden="true">
                   <svg viewBox="0 0 20 20"><path d="M2.5 13.5 6.5 9.5 9.5 12 13.5 5.5 17.5 10.5" /><path d="M2.5 16.5h15" /></svg>
                 </span>
-                <span class="cap-num">01</span>
+                <svg class="cap-art" viewBox="0 0 120 48" fill="none" aria-hidden="true">
+                  <path d="M6 38h108M6 22h108" stroke="#221f33" stroke-dasharray="2 3" />
+                  <path d="M8 35 26 30 42 33 58 14 74 28 92 22 112 26" stroke="#7553ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                  <circle cx="58" cy="14" r="3" fill="#f97583" />
+                </svg>
               </div>
               <h3>Host telemetry</h3>
               <p>Continuous CPU, memory, disk, load average, and network sampling stored in a local SQLite database with automatic retention pruning.</p>
@@ -218,11 +262,15 @@
             </a>
 
             <a class="cap-card" href="/demo/?demo=deployments&amp;view=services">
-              <div class="cap-top">
-                <span class="cap-icon tone-violet" aria-hidden="true">
+              <div class="cap-head">
+                <span class="widget-tile tile-plum" aria-hidden="true">
                   <svg viewBox="0 0 20 20"><rect x="3" y="4" width="6" height="5" rx="1" /><rect x="11" y="4" width="6" height="5" rx="1" /><rect x="3" y="11" width="6" height="5" rx="1" /><rect x="11" y="11" width="6" height="5" rx="1" /></svg>
                 </span>
-                <span class="cap-num">02</span>
+                <svg class="cap-art" viewBox="0 0 120 48" fill="none" aria-hidden="true">
+                  <polygon points="36,12 56,22 36,32 16,22" fill="rgba(117,83,255,.16)" stroke="#7553ff" stroke-width="1.5" />
+                  <polygon points="80,14 100,24 80,34 60,24" fill="rgba(225,86,124,.16)" stroke="#e1567c" stroke-width="1.5" />
+                  <path d="M56 22h4M36 32v8M80 34v6" stroke="#453f63" stroke-width="1.4" stroke-linecap="round" />
+                </svg>
               </div>
               <h3>Docker lifecycle</h3>
               <p>Tracks container inventory, image replacements, restarts, exit codes, and OOM kills alongside per-service CPU and memory footprints.</p>
@@ -230,11 +278,19 @@
             </a>
 
             <a class="cap-card" href="/demo/?demo=reboots&amp;view=timeline">
-              <div class="cap-top">
-                <span class="cap-icon tone-amber" aria-hidden="true">
+              <div class="cap-head">
+                <span class="widget-tile tile-rose" aria-hidden="true">
                   <svg viewBox="0 0 20 20"><path d="M4 5h12M4 10h9M4 15h11" /></svg>
                 </span>
-                <span class="cap-num">03</span>
+                <svg class="cap-art" viewBox="0 0 120 48" fill="none" aria-hidden="true">
+                  <line x1="18" y1="8" x2="18" y2="40" stroke="#2f2b42" stroke-width="1.5" />
+                  <circle cx="18" cy="12" r="3" fill="#7553ff" />
+                  <circle cx="18" cy="24" r="3" fill="#ff9838" />
+                  <circle cx="18" cy="36" r="3" fill="#e1567c" />
+                  <rect x="28" y="9" width="76" height="6" rx="2" fill="#181624" />
+                  <rect x="28" y="21" width="58" height="6" rx="2" fill="#181624" />
+                  <rect x="28" y="33" width="66" height="6" rx="2" fill="rgba(225,86,124,.22)" />
+                </svg>
               </div>
               <h3>Systemd journal &amp; boots</h3>
               <p>Indexes persistent systemd journals and boot IDs so kernel shutdowns, unit failures, and recovery steps sit right beside the graph spike.</p>
@@ -242,11 +298,16 @@
             </a>
 
             <a class="cap-card" href="/demo/?demo=outages&amp;view=changes">
-              <div class="cap-top">
-                <span class="cap-icon tone-crimson" aria-hidden="true">
+              <div class="cap-head">
+                <span class="widget-tile tile-orange" aria-hidden="true">
                   <svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="6.5" /><path d="M10 6.5V10l2.5 1.8" /></svg>
                 </span>
-                <span class="cap-num">04</span>
+                <svg class="cap-art" viewBox="0 0 120 48" fill="none" aria-hidden="true">
+                  <rect x="10" y="10" width="44" height="28" rx="4" stroke="#2f2b42" stroke-width="1.5" />
+                  <rect x="66" y="10" width="44" height="28" rx="4" stroke="#ff9838" stroke-width="1.5" fill="rgba(255,152,56,.08)" />
+                  <path d="M18 19h22M18 27h16M74 19h24M74 27h18" stroke="#7d7894" stroke-width="1.6" stroke-linecap="round" />
+                  <path d="M54 24h12" stroke="#ff9838" stroke-width="1.5" stroke-dasharray="2 2" />
+                </svg>
               </div>
               <h3>Probes &amp; config watch</h3>
               <p>Run independent HTTP, TCP, DNS, and TLS checks, plus minute-by-minute SHA-256 drift detection on read-only configuration mounts.</p>
@@ -256,31 +317,34 @@
         </div>
       </section>
 
-      <section class="section aubergine-band" id="architecture" aria-labelledby="arch-heading">
+      <section class="section" id="architecture" aria-labelledby="arch-heading">
         <div class="container">
           <div class="section-header">
-            <div>
-              <p class="eyebrow">03 / ISOLATION &amp; TOOLING</p>
-              <h2 id="arch-heading">BUILT TO STAY PRIVATE ON YOUR HOST.</h2>
-            </div>
+            <h2 id="arch-heading">
+              Built to stay private<br />
+              <span class="hl-pink-line">on your own host.</span>
+            </h2>
             <p class="section-lead">
               Every privilege boundary is explicit in Docker Compose—read-only root filesystems, dropped capabilities, and zero required external cloud services.
             </p>
           </div>
 
           <div class="arch-grid">
-            <article class="arch-item tone-teal">
-              <span class="arch-badge">NETWORK</span>
+            <article class="arch-item">
+              <span class="arch-level is-violet" aria-hidden="true"></span>
+              <span class="arch-badge">Network</span>
               <h3>Loopback by default</h3>
               <p>Binds strictly to <code>127.0.0.1:7310</code> behind constant-time bearer token auth. Expose privately over Tailscale Serve or an SSH tunnel.</p>
             </article>
-            <article class="arch-item tone-violet">
-              <span class="arch-badge">PRIVILEGE</span>
+            <article class="arch-item">
+              <span class="arch-level is-pink" aria-hidden="true"></span>
+              <span class="arch-badge">Privilege</span>
               <h3>Socket-isolated gate</h3>
               <p>A <code>network_mode: none</code> gate container owns the read-only Docker socket and allows only vetted read-only GET queries.</p>
             </article>
-            <article class="arch-item tone-lime">
-              <span class="arch-badge">OPTIONAL AI &amp; MCP</span>
+            <article class="arch-item">
+              <span class="arch-level is-orange" aria-hidden="true"></span>
+              <span class="arch-badge">Optional AI &amp; MCP</span>
               <h3>Ollama GGUF, OpenCode 2 &amp; MCP</h3>
               <p>Enable the unprivileged chat worker for local Ollama GGUF imports or opt-in OpenCode 2 free models, plus a read-only CLI and stdio MCP server.</p>
             </article>
@@ -288,11 +352,13 @@
         </div>
       </section>
 
-      <section class="section install-band" id="install" aria-labelledby="install-heading">
+      <section class="section" id="install" aria-labelledby="install-heading">
         <div class="container install-grid">
           <div class="install-copy">
-            <p class="eyebrow">04 / DEPLOY</p>
-            <h2 id="install-heading">RECORDING IN THREE COMMANDS.</h2>
+            <h2 id="install-heading">
+              Recording in<br />
+              <span class="hl-pink-line">three commands.</span>
+            </h2>
             <p class="section-lead">
               Runs on Ubuntu or Debian Linux with Docker Engine, Compose v2, Git, and OpenSSL. Recordings persist in a named Docker volume with a 30-day default retention window.
             </p>
@@ -344,7 +410,7 @@
             <div class="terminal-body" id="snippet-cli" hidden>
               <pre><code><span class="cmd-prompt">$</span> <span class="cmd-bin">export</span> BLACKBOX_TOKEN=&lt;your-token&gt;
 <span class="cmd-prompt">$</span> <span class="cmd-bin">python3</span> blackboxctl.py summary
-<span class="cmd-prompt">$</span> <span class="cmd-bin">python3</span> blackboxctl.py incidents --limit 10
+<span class="cmd-prompt">$</span> <span class="cmd-bin">python3</span> blackboxctl.py incidents <span class="cmd-flag">--limit</span> 10
 <span class="cmd-prompt">$</span> <span class="cmd-bin">python3</span> blackboxctl.py mcp</code></pre>
             </div>
 
@@ -361,9 +427,9 @@
         <div class="footer-brand">
           <a class="brand" href="#top" aria-label="Blackbox home">
             <svg class="brand-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true">
-              <rect x="1.5" y="1.5" width="29" height="29" rx="7" fill="#150f23" stroke="#7553ff" stroke-width="2" />
-              <rect x="6.5" y="6.5" width="19" height="19" rx="3.5" stroke="#d2fc31" stroke-opacity=".55" stroke-width="1.25" />
-              <circle cx="16" cy="16" r="4.25" fill="#f04438" />
+              <rect x="1.5" y="1.5" width="29" height="29" rx="7" fill="#09090d" stroke="#7553ff" stroke-width="2" />
+              <rect x="6.5" y="6.5" width="19" height="19" rx="3.5" stroke="#7553ff" stroke-opacity=".45" stroke-width="1.25" />
+              <circle cx="16" cy="16" r="4.25" fill="#f97583" />
             </svg>
             <span class="brand-name">BLACKBOX</span>
           </a>

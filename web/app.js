@@ -120,7 +120,7 @@
     document.documentElement.dataset.resolvedTheme = dark ? "dark" : "light";
     document.documentElement.style.colorScheme = dark ? "dark" : "light";
     const themeColor = $("meta[name='theme-color']");
-    if (themeColor) themeColor.content = dark ? "#0e0c15" : "#f4f4f0";
+    if (themeColor) themeColor.content = dark ? "#000000" : "#ffffff";
     $$('input[name="appearance"]').forEach(input => { input.checked = input.value === mode; });
     if (persist) {
       try {
@@ -341,9 +341,9 @@
   }
 
   function seriesTokens(css) {
-    if (state.metric === "memory") return { stroke: css.getPropertyValue("--series-memory").trim(), rgb: css.getPropertyValue("--series-memory-rgb").trim() || "117, 83, 255" };
-    if (state.metric === "load1") return { stroke: css.getPropertyValue("--series-load").trim(), rgb: css.getPropertyValue("--series-load-rgb").trim() || "255, 201, 0" };
-    return { stroke: css.getPropertyValue("--series-cpu").trim(), rgb: css.getPropertyValue("--series-cpu-rgb").trim() || "55, 197, 173" };
+    if (state.metric === "memory") return { stroke: css.getPropertyValue("--series-memory").trim(), rgb: css.getPropertyValue("--series-memory-rgb").trim() || "225, 86, 124" };
+    if (state.metric === "load1") return { stroke: css.getPropertyValue("--series-load").trim(), rgb: css.getPropertyValue("--series-load-rgb").trim() || "255, 152, 56" };
+    return { stroke: css.getPropertyValue("--series-cpu").trim(), rgb: css.getPropertyValue("--series-cpu-rgb").trim() || "117, 83, 255" };
   }
   function toChartValue(point) {
     if (state.metric === "memory") {
@@ -394,7 +394,7 @@
     const { stroke, rgb } = seriesTokens(css);
     $("#chartWrap").style.setProperty("--cursor-color", stroke);
     ctx.clearRect(0, 0, width, height);
-    ctx.font = '11px "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace';
+    ctx.font = '11px "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace';
     ctx.textAlign = "right";
     ctx.textBaseline = "middle";
     for (let index = 0; index <= 4; index++) {
@@ -755,6 +755,8 @@
     $("#tokenSetting").hidden = state.preview;
     if (state.preview) $("#tokenEditor").hidden = true;
     $$(".nav-link").forEach(button => button.classList.toggle("is-active", button.dataset.view === state.view));
+    const crumb = $("#viewCrumb");
+    if (crumb) crumb.textContent = state.view.charAt(0).toUpperCase() + state.view.slice(1);
   }
   function navigate(view) {
     if (!state.preview && !state.token) { setAuthNotice(true); return; }

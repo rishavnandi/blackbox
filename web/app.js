@@ -26,6 +26,7 @@
     journal: [],
     containers: [],
     models: [],
+    opencodeVersion: "",
     modelId: "default",
     selectedEvent: null,
     selectedPoint: null,
@@ -33,10 +34,13 @@
   };
   const apiBase = String(window.BLACKBOX_API_BASE || "").replace(/\/$/, "");
   const GiB = 1024 ** 3;
-  const fixtureStartedAt = new Date(Date.now() - 24 * 60 * 60 * 1000);
+  const pluralRules = new Intl.PluralRules("en");
   let drawerReturnFocus = null;
   const appearanceQuery = window.matchMedia("(prefers-color-scheme: dark)");
 
+  function plural(count, one, other) {
+    return `${count} ${pluralRules.select(count) === "one" ? one : other}`;
+  }
   function fmtBytes(bytes, digits = 1) {
     const n = Number(bytes || 0);
     if (!Number.isFinite(n) || n <= 0) return "0 GB";
@@ -72,11 +76,20 @@
     clearTimeout(showToast.timer);
     showToast.timer = setTimeout(() => node.classList.remove("show"), 2600);
   }
+  function setExportOpen(open) {
+    const menu = $("#exportMenu");
+    const button = $("#exportButton");
+    menu.classList.toggle("is-open", open);
+    menu.setAttribute("aria-hidden", String(!open));
+    button.setAttribute("aria-expanded", String(open));
+  }
   function showDrawer(id) {
-    if ($(".chat-drawer.open, .settings-drawer.open, .evidence-drawer.open")) closeDrawers(false);
+    setExportOpen(false);
+    if ($(".drawer.open")) closeDrawers(false);
     drawerReturnFocus = document.activeElement;
     const drawer = $(`#${id}`);
     $("#shade").hidden = false;
+    $("#appShell").inert = true;
     drawer.classList.add("open");
     drawer.setAttribute("aria-hidden", "false");
     drawer.setAttribute("aria-modal", "true");
@@ -85,29 +98,35 @@
     focusTarget.focus({ preventScroll: true });
   }
   function closeDrawers(restoreFocus = true) {
-    $$(".chat-drawer.open, .settings-drawer.open, .evidence-drawer.open").forEach(d => {
+    $$(".drawer.open").forEach(d => {
       d.classList.remove("open");
       d.setAttribute("aria-hidden", "true");
       d.removeAttribute("aria-modal");
       $$(`[aria-controls="${d.id}"]`).forEach(button => button.setAttribute("aria-expanded", "false"));
     });
     $("#shade").hidden = true;
+    $("#appShell").inert = false;
     if (restoreFocus && drawerReturnFocus?.isConnected) drawerReturnFocus.focus({ preventScroll: true });
     drawerReturnFocus = null;
   }
   function applyAppearance(mode, persist = false) {
     if (!["system", "light", "dark"].includes(mode)) mode = "system";
+    if (persist) {
+      document.documentElement.classList.add("theme-switching");
+      void document.documentElement.offsetHeight;
+    }
     document.documentElement.dataset.theme = mode;
     const dark = mode === "dark" || (mode === "system" && appearanceQuery.matches);
     document.documentElement.style.colorScheme = dark ? "dark" : "light";
     const themeColor = $("meta[name='theme-color']");
-    if (themeColor) themeColor.content = dark ? "#000000" : "#f6f4ee";
+    if (themeColor) themeColor.content = dark ? "#08090a" : "#fafafa";
     $$('input[name="appearance"]').forEach(input => { input.checked = input.value === mode; });
     if (persist) {
       try {
         localStorage.setItem("blackbox_theme", mode);
         localStorage.removeItem("blackbox_dark");
       } catch {}
+      requestAnimationFrame(() => document.documentElement.classList.remove("theme-switching"));
     }
     requestAnimationFrame(drawChart);
   }
@@ -220,7 +239,7 @@
 
   function applyFixture(kind, isFallback = false) {
     const fixture = makeFixture(kind);
-    Object.assign(state, fixture, { demo: kind, preview: true, fallback: isFallback, hostId: fixture.host.id, models: [{ id: "preview", name: "Preview assistant" }], modelId: "preview" });
+    Object.assign(state, fixture, { demo: kind, preview: true, fallback: isFallback, hostId: fixture.host.id, models: [{ id: "preview", name: "Preview assistant" }], opencodeVersion: "", modelId: "preview" });
     renderAll();
   }
   function normalizeHost(host) {
@@ -237,10 +256,12 @@
     const version = ++discoveryVersion;
     state.nextDiscovery = Date.now() + 60000;
     state.discovering = true;
+    renderModels();
     try {
-      const modelsResult = await api("/ai/models");
+      const modelsResult = await api(force ? "/ai/models?refresh=1" : "/ai/models");
       if (version !== discoveryVersion) return;
       state.ggufEnabled = Boolean(modelsResult?.gguf_enabled);
+      state.opencodeVersion = typeof modelsResult?.opencode_version === "string" ? modelsResult.opencode_version : "";
       state.models = Array.isArray(modelsResult?.models) ? modelsResult.models : listEnvelope(modelsResult);
       state.models = state.models.map(model => typeof model === "string" ? { id: model, name: model } : { id: model.id || model.name || "default", name: model.name || model.id || "Default model" });
     } catch {
@@ -318,6 +339,11 @@
     }
   }
 
+  function seriesTokens(css) {
+    if (state.metric === "memory") return { stroke: css.getPropertyValue("--series-memory").trim(), rgb: css.getPropertyValue("--series-memory-rgb").trim() || "167, 139, 250" };
+    if (state.metric === "load1") return { stroke: css.getPropertyValue("--series-load").trim(), rgb: css.getPropertyValue("--series-load-rgb").trim() || "251, 191, 36" };
+    return { stroke: css.getPropertyValue("--series-cpu").trim(), rgb: css.getPropertyValue("--series-cpu-rgb").trim() || "56, 189, 248" };
+  }
   function toChartValue(point) {
     if (state.metric === "memory") {
       const used = Number(point.memory_used_bytes || 0), total = Number(point.memory_total_bytes || state.host?.memory_total_bytes || 1);
@@ -360,17 +386,30 @@
     canvas.height = Math.round(box.height * ratio);
     const ctx = canvas.getContext("2d");
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-    const width = box.width, height = box.height, left = 43, right = 1, top = 7, bottom = 4, plotW = width - left - right, plotH = height - top - bottom;
-    const css = getComputedStyle(document.body), grid = css.getPropertyValue("--line").trim(), accent = css.getPropertyValue("--accent").trim(), accentRgb = css.getPropertyValue("--accent-rgb").trim() || "236, 49, 31";
+    const width = box.width, height = box.height, left = 46, right = 4, top = 8, bottom = 6, plotW = width - left - right, plotH = height - top - bottom;
+    const css = getComputedStyle(document.documentElement);
+    const grid = css.getPropertyValue("--border-subtle").trim();
+    const muted = css.getPropertyValue("--text-muted").trim();
+    const { stroke, rgb } = seriesTokens(css);
+    $("#chartWrap").style.setProperty("--cursor-color", stroke);
     ctx.clearRect(0, 0, width, height);
-    ctx.font = '11px "DM Mono", "SFMono-Regular", Consolas, monospace';
+    ctx.font = '11px "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace';
     ctx.textAlign = "right";
     ctx.textBaseline = "middle";
     for (let index = 0; index <= 4; index++) {
-      const y = top + plotH * index / 4;
-      ctx.beginPath(); ctx.moveTo(left, y); ctx.lineTo(width - right, y); ctx.strokeStyle = grid; ctx.globalAlpha = .65; ctx.lineWidth = 1; ctx.stroke(); ctx.globalAlpha = 1;
+      const y = Math.round(top + plotH * index / 4) + 0.5;
+      ctx.save();
+      ctx.beginPath();
+      if (index > 0 && index < 4) ctx.setLineDash([2, 4]);
+      ctx.moveTo(left, y);
+      ctx.lineTo(width - right, y);
+      ctx.strokeStyle = grid;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.restore();
       const value = state.metric === "load1" ? `${(chartMax() * (1 - index / 4)).toFixed(1)}` : `${100 - index * 25}%`;
-      ctx.fillStyle = getComputedStyle(document.body).getPropertyValue("--muted").trim(); ctx.fillText(value, left - 8, y);
+      ctx.fillStyle = muted;
+      ctx.fillText(value, left - 10, y);
     }
     const rows = state.metrics;
     if (!rows.length) { canvas._plot = null; return; }
@@ -390,19 +429,27 @@
     ctx.lineTo(last.x, top + plotH);
     ctx.closePath();
     const area = ctx.createLinearGradient(0, top, 0, top + plotH);
-    area.addColorStop(0, `rgba(${accentRgb}, .15)`);
-    area.addColorStop(1, `rgba(${accentRgb}, 0)`);
+    area.addColorStop(0, `rgba(${rgb}, 0.18)`);
+    area.addColorStop(1, `rgba(${rgb}, 0)`);
     ctx.fillStyle = area;
     ctx.fill();
     ctx.beginPath();
     rows.forEach((point, index) => {
       const { x, y } = pointAt(point);
-      if (!index || (fraction(point.captured_at) - fraction(rows[index-1].captured_at)) * rows.length > 3) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      if (!index || (fraction(point.captured_at) - fraction(rows[index-1].captured_at)) * rows.length > 3) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
     });
-    ctx.strokeStyle = accent; ctx.lineWidth = 1.8; ctx.lineJoin = "round"; ctx.lineCap = "round"; ctx.stroke();
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = 1.85;
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
+    ctx.stroke();
     if (state.selectedPoint != null && state.selectedPoint < rows.length) {
-      const x = left + fraction(rows[state.selectedPoint].captured_at) * plotW;
-      ctx.beginPath(); ctx.arc(x, top + plotH * (1 - Math.min(max, toChartValue(rows[state.selectedPoint])) / max), 3.1, 0, Math.PI * 2); ctx.fillStyle = accent; ctx.fill();
+      const pt = pointAt(rows[state.selectedPoint]);
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, 4, 0, Math.PI * 2);
+      ctx.fillStyle = stroke;
+      ctx.fill();
     }
     canvas._plot = { left, right, top, bottom, plotW, plotH, max };
   }
@@ -419,14 +466,16 @@
       controls.style.setProperty("--offset", active.offsetLeft + "px");
       controls.style.setProperty("--segment", active.offsetWidth + "px");
     }
-    controls.querySelectorAll("button").forEach(item=>item.setAttribute("aria-pressed",item.classList.contains("selected")));
+    controls.querySelectorAll("button").forEach(item => item.setAttribute("aria-pressed", item.classList.contains("selected")));
     new ResizeObserver(positionSelection).observe(controls);
-    controls.addEventListener("click",positionSelection);
+    controls.addEventListener("click", positionSelection);
+    requestAnimationFrame(positionSelection);
+
     canvas.addEventListener("keydown", event => {
       if (!state.metrics.length || !["Escape","ArrowLeft","ArrowRight"].includes(event.key)) return;
       event.preventDefault();
       const step = event.key === "ArrowLeft" ? -1 : 1;
-      state.selectedPoint = event.key === "Escape" ? null : Math.min(state.metrics.length-1,Math.max(0,(state.selectedPoint ?? (step<0 ? state.metrics.length : -1))+step));
+      state.selectedPoint = event.key === "Escape" ? null : Math.min(state.metrics.length - 1, Math.max(0, (state.selectedPoint ?? (step < 0 ? state.metrics.length : -1)) + step));
       renderChart();
     });
     canvas.addEventListener("pointermove", event => {
@@ -438,19 +487,19 @@
       const tooltip = $("#chartTooltip");
       tooltip.textContent = when(point.captured_at, {date:state.range==="7d"}) + " · " + sampleLabel(point);
       const sampleX = plot.left + fraction(point.captured_at) * plot.plotW;
-      const sampleY = plot.top + plot.plotH * (1-Math.min(1,Math.max(0,toChartValue(point)/plot.max)));
+      const sampleY = plot.top + plot.plotH * (1 - Math.min(1, Math.max(0, toChartValue(point) / plot.max)));
       cursor.hidden = false;
-      cursor.style.transform = "translateX(" + sampleX + "px)";
-      cursor.style.setProperty("--ordinate",sampleY+"px");
+      cursor.style.transform = `translateX(${sampleX}px)`;
+      cursor.style.setProperty("--ordinate", `${sampleY}px`);
       tooltip.style.display = "block";
-      tooltip.style.left = `${Math.max(3, Math.min(rect.width - tooltip.offsetWidth - 3, x + 9))}px`;
-      tooltip.style.top = `${Math.max(4, event.clientY - rect.top - 33)}px`;
+      tooltip.style.left = `${Math.max(4, Math.min(rect.width - tooltip.offsetWidth - 4, sampleX + 12))}px`;
+      tooltip.style.top = `${Math.max(6, sampleY - 34)}px`;
     });
-    const clearCursor = () => {cursor.hidden = true; $("#chartTooltip").style.display = "none";};
-    canvas.addEventListener("pointerleave",clearCursor);
-    canvas.addEventListener("pointercancel",clearCursor);
-    canvas.addEventListener("keydown",clearCursor);
-    canvas.addEventListener("click",clearCursor);
+    const clearCursor = () => { cursor.hidden = true; $("#chartTooltip").style.display = "none"; };
+    canvas.addEventListener("pointerleave", clearCursor);
+    canvas.addEventListener("pointercancel", clearCursor);
+    canvas.addEventListener("keydown", clearCursor);
+    canvas.addEventListener("click", clearCursor);
     canvas.addEventListener("click", event => {
       if (!state.metrics.length || !canvas._plot) return;
       const plot = canvas._plot, rect = canvas.getBoundingClientRect();
@@ -474,45 +523,108 @@
     const change = state.changes.find(item => /reboot|outage|memory pressure/i.test(`${item.title} ${item.description}`));
     return incident || change || state.changes[0] || null;
   }
+  function setBar(id, pct, warnAt = 75, dangerAt = 90) {
+    const bar = $(id);
+    if (!bar) return;
+    const clamped = Math.max(0, Math.min(100, Number(pct || 0)));
+    bar.style.width = `${clamped.toFixed(1)}%`;
+    bar.classList.toggle("is-warn", clamped >= warnAt && clamped < dangerAt);
+    bar.classList.toggle("is-danger", clamped >= dangerAt);
+  }
   function renderHost() {
     const host = state.host || {};
+    const isDown = host.status === "down";
     $("#hostName").textContent = host.name || host.hostname || "Recorder";
-    $("#hostStatus").textContent = host.status === "down" ? "Offline" : state.preview ? "Recording" : host.status === "up" ? "Recording" : (host.status || "Connected");
-    $("#hostStatusDot").classList.toggle("down", host.status === "down");
+    $("#hostStatus").textContent = isDown ? "Offline" : state.preview ? "Recording" : host.status === "up" ? "Recording" : (host.status || "Connected");
+    $("#hostStatusDot").classList.toggle("down", isDown);
+    $("#hostStatusPill").classList.toggle("is-down", isDown);
     $("#previewPill").hidden = !state.preview;
-    if (state.fallback) $("#previewPill").textContent = "Local preview"; else $("#previewPill").textContent = "Demo";
+    $("#previewPill").textContent = state.fallback ? "Local preview" : "Demo";
+
+    const metaParts = [host.os, host.kernel, host.uptime_seconds ? `Up ${fmtDuration(host.uptime_seconds)}` : ""].filter(Boolean);
+    $("#hostMeta").textContent = metaParts.join(" · ");
+
     const hosts = state.hosts.length ? state.hosts : [host];
     const hostSelect = $("#hostSelect");
     if (state.preview) {
       const cases = {deployments:"Deployments",reboots:"Reboot",memory:"Memory spike",outages:"Outage"};
-      hostSelect.replaceChildren(...Object.entries(cases).map(([key,title])=>new Option(title,key)));
+      hostSelect.replaceChildren(...Object.entries(cases).map(([key,title]) => new Option(title, key)));
       hostSelect.value = state.demo;
       hostSelect.setAttribute("aria-label", "Sample recording");
       hostSelect.hidden = false;
     } else {
-      hostSelect.replaceChildren(...hosts.map(item=>new Option(item.name || item.hostname || item.id,item.id)));
+      hostSelect.replaceChildren(...hosts.map(item => new Option(item.name || item.hostname || item.id, item.id)));
       hostSelect.value = state.hostId;
       hostSelect.hidden = hosts.length < 2;
     }
+
     const latest = latestMetric(state.metrics, state.hostId) || {};
     const cpu = Number(latest.cpu_percent ?? host.cpu_percent ?? state.summary?.cpu_percent ?? 0);
-    const memoryUsed = latest.memory_used_bytes ?? host.memory_used_bytes ?? state.summary?.memory_used_bytes ?? 0;
-    const memoryTotal = latest.memory_total_bytes ?? host.memory_total_bytes ?? state.summary?.memory_total_bytes ?? 0;
-    const diskUsed = latest.disk_used_bytes ?? host.disk_used_bytes ?? 0;
-    const diskTotal = latest.disk_total_bytes ?? host.disk_total_bytes ?? 0;
-    const containers = latest.container_count ?? host.container_count ?? state.summary?.containers_running ?? state.containers.length;
+    const load1 = latest.load1 != null ? Number(latest.load1) : null;
+    const memoryUsed = Number(latest.memory_used_bytes ?? host.memory_used_bytes ?? state.summary?.memory_used_bytes ?? 0);
+    const memoryTotal = Number(latest.memory_total_bytes ?? host.memory_total_bytes ?? state.summary?.memory_total_bytes ?? 0);
+    const diskUsed = Number(latest.disk_used_bytes ?? host.disk_used_bytes ?? 0);
+    const diskTotal = Number(latest.disk_total_bytes ?? host.disk_total_bytes ?? 0);
+    const containers = Number(latest.container_count ?? host.container_count ?? state.summary?.containers_running ?? state.containers.length ?? 0);
+
+    const memPct = memoryTotal > 0 ? (memoryUsed / memoryTotal) * 100 : 0;
+    const diskPct = diskTotal > 0 ? (diskUsed / diskTotal) * 100 : 0;
+    const probesUp = state.probes.filter(p => p.status === "up" || p.status === "ok" || p.status === "healthy").length;
+    const probesTotal = state.probes.length;
+    const probePct = probesTotal > 0 ? (probesUp / probesTotal) * 100 : (containers > 0 ? 100 : 0);
+
     $("#cpuValue").textContent = `${Math.round(cpu)}%`;
+    $("#cpuSub").textContent = load1 != null ? `Load ${load1.toFixed(2)}` : "10s sample";
+    setBar("#cpuBar", cpu, 70, 90);
+
     $("#memoryValue").textContent = `${fmtBytes(memoryUsed).replace(" GB", "")} / ${fmtBytes(memoryTotal)}`;
+    $("#memorySub").textContent = memoryTotal > 0 ? `${Math.round(memPct)}% used` : "—";
+    setBar("#memoryBar", memPct, 75, 90);
+
     $("#diskValue").textContent = `${fmtBytes(diskUsed).replace(" GB", "")} / ${fmtBytes(diskTotal)}`;
+    $("#diskSub").textContent = diskTotal > 0 ? `${Math.round(diskPct)}% used` : "—";
+    setBar("#diskBar", diskPct, 80, 92);
+
     $("#containerValue").textContent = `${containers} running`;
+    $("#containerSub").textContent = probesTotal ? `${probesUp}/${probesTotal} probes up` : "Docker inventory";
+    const probeBar = $("#probeBar");
+    if (probeBar) {
+      probeBar.style.width = `${probePct.toFixed(1)}%`;
+      probeBar.classList.toggle("is-danger", probesTotal > 0 && probesUp < probesTotal);
+      probeBar.classList.toggle("is-ok", !(probesTotal > 0 && probesUp < probesTotal));
+    }
+
+    const openIncidents = state.incidents.filter(item => item.status === "open").length;
+    const badge = $("#incidentNavBadge");
+    if (badge) {
+      badge.hidden = openIncidents === 0;
+      badge.textContent = String(openIncidents);
+    }
+
     const updated = state.summary?.updated_at || host.last_seen;
     $("#updatedAt").textContent = updated ? `Recorder updated ${relative(updated)}` : "Recorder updated moments ago";
     $("#chatContext").textContent = host.name || host.hostname || "Host";
   }
   function renderChart() {
     const legend = state.metric === "memory" ? "Memory utilization" : state.metric === "load1" ? "System load · 1 min" : "CPU utilization";
-    $(".chart-legend").innerHTML = `<span class="legend-line"></span><span>${legend}</span>`;
+    $("#chartLegendText").textContent = legend;
+    $("#legendDot").dataset.metric = state.metric;
     $("#metricsChart").setAttribute("aria-label", `${legend} over time`);
+
+    const values = state.metrics.map(toChartValue).filter(Number.isFinite);
+    const statsEl = $("#chartStats");
+    if (statsEl) {
+      if (values.length) {
+        const peak = Math.max(...values);
+        const avg = values.reduce((a, b) => a + b, 0) / values.length;
+        const unit = state.metric === "load1" ? "" : "%";
+        const digits = state.metric === "load1" ? 2 : 1;
+        statsEl.textContent = `Avg ${avg.toFixed(digits)}${unit} · Peak ${peak.toFixed(digits)}${unit}`;
+      } else {
+        statsEl.textContent = "";
+      }
+    }
+
     const event = importantEvent();
     if (state.selectedPoint == null) state.selectedEvent = event;
     const marker = $("#chartMarker");
@@ -523,10 +635,10 @@
     const stamp = sample?.captured_at || event?.created_at || event?.started_at;
     const at = fraction(stamp);
     marker.hidden = !stamp || state.metrics.length < 2 || !(at >= 0 && at <= 1);
-    const x = 43 + at * Math.max(1, chartWidth - 44);
+    const x = 46 + at * Math.max(1, chartWidth - 50);
     marker.style.left = x + "px";
     const caption = marker.querySelector(".marker-label");
-    caption.style.transform = x > chartWidth/2 ? "translateX(calc(-100% - 10px))" : "";
+    caption.style.transform = x > chartWidth / 2 ? "translateX(calc(-100% - 12px))" : "";
     caption.innerHTML = stamp ? esc(when(stamp, {date:state.range==="7d"})) + " <b>" + esc(sample ? sampleLabel(sample) : event.title) + "</b>" : "";
     const labels = $("#chartTicks");
     labels.replaceChildren();
@@ -549,16 +661,15 @@
   function renderSequence() {
     const rows = state.journal.slice(-4);
     $("#sequenceSection h2").textContent = state.demo === "reboots" || (!state.demo && rows.some(item => /reboot|boot/i.test(item.message || ""))) ? "Boot sequence" : "Latest journal";
-    $("#sequenceList").innerHTML = rows.length ? rows.map(item => `<div class="sequence-row" data-evidence="journal:${esc(item.id || slug(item.message))}"><time class="sequence-time">${esc(new Date(item.timestamp).toLocaleTimeString([], {hourCycle:"h23"}))}</time><span class="sequence-source">${esc(item.unit || item.source || "systemd")}</span><span class="sequence-message">${esc(item.message || item.description || "Recorded event")}</span><button class="evidence-link" aria-label="Inspect event">→</button></div>`).join("") : `<p class="empty-state">No journal entries recorded in this range.</p>`;
+    $("#sequenceList").innerHTML = rows.length
+      ? rows.map(item => `<div class="sequence-row" data-evidence="journal:${esc(item.id || slug(item.message))}"><time class="sequence-time">${esc(new Date(item.timestamp).toLocaleTimeString([], {hourCycle:"h23"}))}</time><span class="sequence-source">${esc(item.unit || item.source || "systemd")}</span><span class="sequence-message" title="${esc(item.message || item.description || "")}">${esc(item.message || item.description || "Recorded event")}</span><button type="button" class="evidence-link" aria-label="Inspect event">→</button></div>`).join("")
+      : `<p class="empty-state">No journal entries recorded in this time range.</p>`;
   }
   function containerServices() {
     const sameService = (left, right) => slug(left) === slug(right) || slug(left).includes(slug(right)) || slug(right).includes(slug(left));
     const containers = state.containers.map(item => {
       const name = item.name || item.id;
-      const probe = state.probes.find(candidate => {
-        const probeName = String(candidate.name || candidate.target || "");
-        return sameService(probeName, name);
-      });
+      const probe = state.probes.find(candidate => sameService(String(candidate.name || candidate.target || ""), name));
       return { id: item.id, name, image: item.image, state: (probe?.status === "down" ? "down" : item.state || item.status || "running"), probeStatus: probe?.status, latency: probe?.latency_ms, cpu: item.cpu_percent, memory: item.memory_used_bytes, memoryLimit: item.memory_limit_bytes, updated_at: item.updated_at || item.created_at };
     });
     const unmatchedProbes = state.probes.filter(probe => !containers.some(item => sameService(item.name, probe.name || probe.target))).map(item => ({ id: item.id, name: item.name, image: item.target || item.type || "Health probe", state: item.status, probeStatus: item.status, latency: item.latency_ms, updated_at: item.checked_at }));
@@ -567,61 +678,65 @@
   }
   function renderServices() {
     const services = containerServices();
-    $("#serviceMeta").textContent = `${services.length} services tracked`;
+    $("#serviceMeta").textContent = `${plural(services.length, "service", "services")} tracked`;
     if (!services.length) { $("#serviceTable").innerHTML = `<p class="empty-state">No containers or health probes have reported for this host yet.</p>`; return; }
     const header = `<div class="service-row header"><span>Service</span><span>State</span><span>CPU</span><span>Memory</span><span>Recent changes</span></div>`;
-    $("#serviceTable").innerHTML = header + services.map((item, index) => {
-      const active = String(item.state || "").toLowerCase().includes("run") || item.state === "up";
+    $("#serviceTable").innerHTML = header + services.map(item => {
+      const active = String(item.state || "").toLowerCase().includes("run") || item.state === "up" || item.state === "ok" || item.state === "healthy";
       const statusText = item.probeStatus ? `Probe ${item.probeStatus}` : active ? "Running" : (item.state || "Unknown");
-      return `<div class="service-row"><div class="service-name-cell"><span class="status-dot ${active ? "" : "down"}"></span><div><strong>${esc(item.name)}</strong><span>${esc(item.image || "Tracked process")}</span></div></div><span class="small-status"><i class="status-dot ${active ? "" : "down"}"></i>${esc(statusText)}</span><span class="service-value">${item.cpu == null ? (item.latency != null ? `${Math.round(item.latency)} ms` : "—") : `${Number(item.cpu).toFixed(1)}%`}</span><span class="service-value">${item.memory ? fmtBytes(item.memory) : "—"}</span><span>${state.changes.filter(c => c.metadata?.name === item.name || c.title?.includes(item.name)).length}</span></div>`;
+      const changeCount = state.changes.filter(c => c.metadata?.name === item.name || c.title?.includes(item.name)).length;
+      return `<div class="service-row"><div class="service-name-cell"><span class="status-dot ${active ? "" : "down"}"></span><div><strong>${esc(item.name)}</strong><span title="${esc(item.image || "")}">${esc(item.image || "Tracked process")}</span></div></div><span class="small-status ${active ? "" : "is-down"}"><i class="status-dot ${active ? "" : "down"}" aria-hidden="true"></i>${esc(statusText)}</span><span class="service-value">${item.cpu == null ? (item.latency != null ? `${Math.round(item.latency)} ms` : "—") : `${Number(item.cpu).toFixed(1)}%`}</span><span class="service-value">${item.memory ? fmtBytes(item.memory) : "—"}</span><span class="service-value">${changeCount}</span></div>`;
     }).join("");
   }
   function renderChanges() {
-    const categories = [...new Set(state.changes.map(item=>item.category).filter(Boolean))];
+    const categories = [...new Set(state.changes.map(item => item.category).filter(Boolean))];
     if (!categories.includes(state.filter)) state.filter = "all";
     const filter = state.filter;
     const choices = ["all", ...categories];
     const filters = $("#changeFilters");
     if (filters.dataset.keys !== JSON.stringify(choices)) {
       filters.dataset.keys = JSON.stringify(choices);
-      filters.innerHTML = choices.map(key => `<button data-filter="${esc(key)}" class="${key===filter?"active":""}">${esc(key.charAt(0).toUpperCase()+key.slice(1))}</button>`).join("");
+      filters.innerHTML = choices.map(key => `<button type="button" data-filter="${esc(key)}" class="${key === filter ? "active" : ""}">${esc(key.charAt(0).toUpperCase() + key.slice(1))}</button>`).join("");
     }
     filters.hidden = categories.length < 2;
     const rows = state.changes.filter(item => filter === "all" || item.category === filter);
-    if (!rows.length) { $("#changeList").innerHTML = `<p class="empty-state">No ${filter === "all" ? "recorded" : esc(filter)} changes in this range.</p>`; return; }
-    $("#changeList").innerHTML = rows.slice().sort((a, b) => new Date(b.created_at || b.timestamp) - new Date(a.created_at || a.timestamp)).map(item => `<article class="change-card" data-evidence="change:${esc(item.id || slug(item.title))}"><time>${esc(when(item.created_at || item.timestamp, { date: true }))}</time><div><h3>${esc(item.title || item.category || "Recorded change")}</h3><p>${esc(item.description || "No description recorded.")}</p></div><span class="tag">${esc(item.category || item.source || "system")}</span><button class="evidence-link" aria-label="Inspect event">→</button></article>`).join("");
+    if (!rows.length) { $("#changeList").innerHTML = `<p class="empty-state">No ${filter === "all" ? "recorded" : esc(filter)} changes in this time range.</p>`; return; }
+    $("#changeList").innerHTML = rows.slice().sort((a, b) => new Date(b.created_at || b.timestamp) - new Date(a.created_at || a.timestamp)).map(item => `<article class="change-card" data-evidence="change:${esc(item.id || slug(item.title))}"><time>${esc(when(item.created_at || item.timestamp, { date: true }))}</time><div><h3>${esc(item.title || item.category || "Recorded change")}</h3><p>${esc(item.description || "No description recorded.")}</p></div><span class="tag">${esc(item.category || item.source || "system")}</span><button type="button" class="evidence-link" aria-label="Inspect event">→</button></article>`).join("");
   }
   function renderIncidents() {
     const open = state.incidents.filter(item => item.status === "open").length;
-    $("#incidentCount").textContent = open ? `${open} open incident${open === 1 ? "" : "s"}` : "All clear";
+    const countNode = $("#incidentCount");
+    countNode.textContent = open ? `${plural(open, "open incident", "open incidents")}` : "All clear";
+    countNode.classList.toggle("has-open", open > 0);
     if (!state.incidents.length) { $("#incidentList").innerHTML = `<p class="empty-state">No incidents recorded for this host.</p>`; return; }
-    $("#incidentList").innerHTML = state.incidents.slice().sort((a, b) => new Date(b.started_at) - new Date(a.started_at)).map(item => `<article class="incident-card ${item.status === "resolved" ? "resolved" : ""}" data-evidence="incident:${esc(item.id || slug(item.title))}"><span class="incident-symbol">${item.status === "resolved" ? "✓" : "!"}</span><div><h3>${esc(item.title || "Incident")}</h3><p>${esc(item.description || "No incident detail recorded.")}</p><div class="incident-detail"><span>${esc(item.status || "open")}</span><span>Started ${esc(when(item.started_at, { date: true }))}</span><span>${esc(item.source || item.severity || "recorder")}</span></div></div><button class="evidence-link">Details →</button></article>`).join("");
+    $("#incidentList").innerHTML = state.incidents.slice().sort((a, b) => new Date(b.started_at) - new Date(a.started_at)).map(item => `<article class="incident-card ${item.status === "resolved" ? "resolved" : ""}" data-evidence="incident:${esc(item.id || slug(item.title))}"><span class="incident-symbol" aria-hidden="true">${item.status === "resolved" ? "✓" : "!"}</span><div><h3>${esc(item.title || "Incident")}</h3><p>${esc(item.description || "No incident detail recorded.")}</p><div class="incident-detail"><span>${esc(item.status || "open")}</span><span>Started ${esc(when(item.started_at, { date: true }))}</span><span>${esc(item.source || item.severity || "recorder")}</span></div></div><button type="button" class="evidence-link">Inspect →</button></article>`).join("");
   }
   function renderTimeline() {
     const query = $("#eventSearch").value.trim().toLowerCase();
     const source = state.source || "all";
     const events = allEvents().filter(item => (source === "all" || item.kind === source) &&
-      [item.title,item.description,item.source].some(field => String(field || "").toLowerCase().includes(query)));
+      [item.title, item.description, item.source].some(field => String(field || "").toLowerCase().includes(query)));
     if (!$("#eventTypes").childElementCount) {
       for (const [key, label] of Object.entries({all:"All",incident:"Incidents",change:"Changes",journal:"Journal"})) {
         const button = document.createElement("button");
+        button.type = "button";
         button.textContent = label;
         button.dataset.kind = key;
-        button.onclick = () => {state.source = key; renderTimeline();};
+        button.onclick = () => { state.source = key; renderTimeline(); };
         $("#eventTypes").append(button);
       }
     }
-    for (const button of $$("#eventTypes button")) button.setAttribute("aria-pressed",button.dataset.kind === source);
+    for (const button of $$("#eventTypes button")) button.setAttribute("aria-pressed", String(button.dataset.kind === source));
     if (!events.length) { $("#timelineBoard").innerHTML = `<p class="empty-state">No matching events.</p>`; return; }
     const grouped = new Map();
-    const day = new Intl.DateTimeFormat(undefined, { weekday: "long", month: "long", day: "numeric" });
+    const day = new Intl.DateTimeFormat(undefined, { weekday: "short", month: "short", day: "numeric" });
     events.slice().reverse().forEach(item => {
       const date = new Date(item.time || eventTime(item));
       const key = day.format(date);
       if (!grouped.has(key)) grouped.set(key, []);
       grouped.get(key).push(item);
     });
-    $("#timelineBoard").innerHTML = [...grouped.entries()].map(([label, group]) => `<div class="timeline-day"><div class="timeline-day-label">${esc(label.toUpperCase())}</div><div class="timeline-events">${group.map(item => `<div role="button" tabindex="0" class="timeline-event ${item.kind === "incident" ? "is-incident" : ""}" data-evidence="${item.kind}:${esc(item.id || slug(item.title))}"><time>${esc(when(item.time || eventTime(item)))}</time><strong>${esc(item.title || item.unit || "Recorded event")}</strong><p>${esc(item.description || "")}</p></div>`).join("")}</div></div>`).join("");
+    $("#timelineBoard").innerHTML = [...grouped.entries()].map(([label, group]) => `<div class="timeline-day"><div class="timeline-day-label">${esc(label)}</div><div class="timeline-events">${group.map(item => `<div role="button" tabindex="0" class="timeline-event ${item.kind === "incident" ? "is-incident" : ""}" data-evidence="${item.kind}:${esc(item.id || slug(item.title))}"><div class="timeline-event-head"><time>${esc(when(item.time || eventTime(item)))}</time><strong>${esc(item.title || item.unit || "Recorded event")}</strong></div><p>${esc(item.description || "")}</p></div>`).join("")}</div></div>`).join("");
   }
   const modelLibrary = window.createModelLibrary({state, api, discoverModels});
   function renderModels() { modelLibrary.render(); }
@@ -645,7 +760,8 @@
     state.view = view;
     renderAll();
     $(".primary-nav").classList.remove("open");
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    $("#mobileMenu")?.setAttribute("aria-expanded", "false");
+    window.scrollTo({ top: 0, behavior: "auto" });
   }
   function evidenceFor(id) {
     return allEvents().find(item => item.kind + ":" + (item.id || slug(item.title)) === id);
@@ -693,7 +809,7 @@
     if (/change|deploy|update/i.test(question)) return state.changes.slice(-3).reverse().map(change => when(change.created_at) + "  " + change.title).join("\n");
     if (/container|running/i.test(question)) return state.containers.filter(c => c.state === "running").map(c => c.name).join(", ") + " are running.";
     if (state.demo === "reboots") return "At " + when(state.journal[0].timestamp) + ", Loki began a graceful reboot. The kernel and systemd logs show three services stopping and a new boot ID 67 seconds later. All three services restarted.";
-    return [...state.incidents, ...state.changes.slice(0,2)].map(event=>event.description).join(" ");
+    return [...state.incidents, ...state.changes.slice(0,2)].map(event => event.description).join(" ");
   }
   async function ask(question) {
     if (!modelLibrary.ready() || state.asking) return;
@@ -715,7 +831,10 @@
   }
   function setupEvents() {
     $$(".nav-link").forEach(button => button.addEventListener("click", () => navigate(button.dataset.view)));
-    $("#mobileMenu").addEventListener("click", () => $(".primary-nav").classList.toggle("open"));
+    $("#mobileMenu").addEventListener("click", () => {
+      const open = $(".primary-nav").classList.toggle("open");
+      $("#mobileMenu").setAttribute("aria-expanded", String(open));
+    });
     $("#hostSelect").addEventListener("change", event => {
       state.selectedPoint = null;
       state.selectedEvent = null;
@@ -735,33 +854,55 @@
       }
     });
     $("#rangeSelect").addEventListener("change", event => { state.selectedPoint = null; state.range = event.target.value; if (state.preview) applyFixture(state.demo || "reboots", state.fallback); else loadLive(); });
-    $$(".chart-metric").forEach(button => button.addEventListener("click", () => { state.metric = button.dataset.metric; $$(".chart-metric").forEach(item => {item.classList.toggle("selected", item === button); item.setAttribute("aria-pressed",item === button)}); renderChart(); }));
+    $$(".chart-metric").forEach(button => button.addEventListener("click", () => {
+      state.metric = button.dataset.metric;
+      $$(".chart-metric").forEach(item => { item.classList.toggle("selected", item === button); item.setAttribute("aria-pressed", String(item === button)); });
+      renderChart();
+    }));
     $("#askOpen").addEventListener("click", () => showDrawer("chatDrawer"));
     $("#settingsButton").addEventListener("click", () => showDrawer("settingsDrawer"));
-    $("#shade").addEventListener("click", closeDrawers);
-    $$('[data-close]').forEach(button => button.addEventListener("click", closeDrawers));
+    $("#shade").addEventListener("click", () => closeDrawers());
+    $$('[data-close]').forEach(button => button.addEventListener("click", () => closeDrawers()));
     setupAppearance();
     $("#editToken").addEventListener("click", () => { if (state.preview) return; $("#tokenEditor").hidden = !$("#tokenEditor").hidden; $("#settingsToken").value = state.token; $("#settingsToken").focus(); });
     $("#saveToken").addEventListener("click", async () => { if (!setToken($("#settingsToken").value)) return; closeDrawers(); await loadLive(); });
     $("#clearToken").addEventListener("click", () => { $("#settingsToken").value = ""; setToken(""); location.reload(); });
     $("#tokenForm").addEventListener("submit", async event => { event.preventDefault(); if (!setToken($("#tokenInput").value)) return; $("#tokenInput").value = ""; await loadLive(); });
-    $("#exportButton").addEventListener("click", () => { const menu = $("#exportMenu"); menu.hidden = !menu.hidden; $("#exportButton").setAttribute("aria-expanded", String(!menu.hidden)); });
-    $("#exportMenu").addEventListener("click", event => { const button = event.target.closest("button[data-export]"); if (!button) return; $("#exportMenu").hidden = true; $("#exportButton").setAttribute("aria-expanded", "false"); exportData(button.dataset.export); });
-    document.addEventListener("click", event => { if (!event.target.closest(".export-wrap")) { $("#exportMenu").hidden = true; $("#exportButton").setAttribute("aria-expanded", "false"); } });
+    $("#exportButton").addEventListener("click", () => setExportOpen(!$("#exportMenu").classList.contains("is-open")));
+    $("#exportMenu").addEventListener("click", event => {
+      const button = event.target.closest("button[data-export]");
+      if (!button) return;
+      setExportOpen(false);
+      exportData(button.dataset.export);
+    });
+    document.addEventListener("click", event => { if (!event.target.closest(".export-wrap")) setExportOpen(false); });
     $("#eventSearch").addEventListener("input", renderTimeline);
     $("#timelineBoard").addEventListener("keydown", e => {
       if (e.target.matches("[data-evidence]") && ["Enter"," "].includes(e.key)) { e.preventDefault(); e.target.click(); }
     });
-
+    $("#copyEvidence")?.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText($("#evidenceRaw").textContent || "");
+        showToast("Copied evidence JSON");
+      } catch {
+        showToast("Unable to access clipboard");
+      }
+    });
     $("#openAllEvents").addEventListener("click", () => navigate("timeline"));
     $("#evidenceReplay").addEventListener("click", () => { closeDrawers(); navigate("timeline"); });
-    $("#changeFilters").addEventListener("click", event => { const button = event.target.closest("button[data-filter]"); if (!button) return; state.filter = button.dataset.filter; $$("#changeFilters button").forEach(item => item.classList.toggle("active", item === button)); renderChanges(); });
+    $("#changeFilters").addEventListener("click", event => {
+      const button = event.target.closest("button[data-filter]");
+      if (!button) return;
+      state.filter = button.dataset.filter;
+      $$("#changeFilters button").forEach(item => item.classList.toggle("active", item === button));
+      renderChanges();
+    });
     $("#chatForm").addEventListener("submit", async event => { event.preventDefault(); const input = $("#chatQuestion"); const value = input.value.trim(); if (!value) return; input.value = ""; await ask(value); });
     $$(".suggestion-row button").forEach(button => button.addEventListener("click", () => ask(button.dataset.question)));
     document.addEventListener("click", event => { const target = event.target.closest("[data-evidence]"); if (target) openEvidence(target.dataset.evidence); });
     window.addEventListener("resize", () => requestAnimationFrame(renderChart));
     document.addEventListener("keydown", event => {
-      const activeDrawer = $(".chat-drawer.open, .settings-drawer.open, .evidence-drawer.open");
+      const activeDrawer = $(".drawer.open");
       if (event.key === "Tab" && activeDrawer) {
         const focusable = $$("button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex='-1'])", activeDrawer)
           .filter(node => !node.closest("[hidden]") && !(node.type === "radio" && !node.checked));
@@ -769,7 +910,7 @@
         if (event.shiftKey && document.activeElement === focusable[0]) { event.preventDefault(); focusable[focusable.length - 1].focus(); }
         else if (!event.shiftKey && document.activeElement === focusable[focusable.length - 1]) { event.preventDefault(); focusable[0].focus(); }
       }
-      if (event.key === "Escape") closeDrawers();
+      if (event.key === "Escape") { setExportOpen(false); closeDrawers(); }
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") { event.preventDefault(); showDrawer("chatDrawer"); $("#chatQuestion").focus(); }
     });
   }

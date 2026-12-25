@@ -51,8 +51,45 @@ class ModelSelectionTests(unittest.TestCase):
 
     def test_provider_quota_can_be_detected_before_cli_timeout(self):
         self.assertIsInstance(worker.quota_error(b"Free usage limit reached."), worker.CloudQuotaError)
+        self.assertIsInstance(worker.quota_error('{"type":"provider.free-limit","status":429}'), worker.CloudQuotaError)
         self.assertIsInstance(worker.quota_error("Too many requests"), worker.CloudQuotaError)
         self.assertIsNone(worker.quota_error(b"connection refused"))
+
+    def test_cloud_models_discovers_all_v2_free_models_including_big_pickle(self):
+        sample = "\n".join([
+            "opencode/subq-savant-1.4-free",
+            "opencode/big-pickle",
+            "opencode/deepseek-v4.1-flash-free",
+            "opencode/mimo-v2.6-flash-free",
+            "other-provider/ignored-model",
+        ])
+        with patch.object(worker.subprocess, "check_output", return_value=sample) as mock_cmd:
+            worker.model_cache = (0, [])
+            models = worker.cloud_models(force=True)
+        self.assertEqual(mock_cmd.call_args.args[0], ["opencode", "models", "--standalone"])
+        self.assertEqual(
+            models,
+            [
+                "opencode/mimo-v2.6-flash-free",
+                "opencode/deepseek-v4.1-flash-free",
+                "opencode/big-pickle",
+                "opencode/subq-savant-1.4-free",
+            ],
+        )
+
+    def test_opencode_config_uses_ask_permissions_for_free_tier_compatibility(self):
+        import json
+        cfg = json.loads(worker.os.environ["OPENCODE_CONFIG_CONTENT"])
+        self.assertEqual(cfg.get("permissions"), [{"action": "*", "resource": "*", "effect": "ask"}])
+        self.assertFalse(cfg.get("snapshots"))
+
+    def test_opencode_updater_guards_hosts_and_versions(self):
+        self.assertTrue(worker.safe_github_url("https://github.com/anomalyco/opencode/releases/download/v2.6.7/opencode-linux-arm64.tar.gz"))
+        self.assertTrue(worker.safe_github_url("https://objects.githubusercontent.com/release/file.tar.gz"))
+        self.assertFalse(worker.safe_github_url("http://github.com/file.tar.gz"))
+        self.assertFalse(worker.safe_github_url("https://example.com/file.tar.gz"))
+        self.assertLess(worker.parse_semver("2.6.7"), worker.parse_semver("v2.6.8"))
+        self.assertEqual(worker.parse_semver("opencode v2.6.7"), (2, 6, 7))
 
     def test_cloud_model_requires_explicit_opt_in(self):
         catalog = {

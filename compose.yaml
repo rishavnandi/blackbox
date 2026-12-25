@@ -49,15 +49,20 @@ services:
     profiles: ["chat"]
     command: ["python", "worker.py"]
     ports: ["127.0.0.1:17311:8080"]
+    tmpfs: ["/tmp:mode=1777,size=512m"]
+    volumes:
+      - opencode_bin:/opt/opencode
     environment:
       HOME: /tmp
       BLACKBOX_LOCAL_URL: ${BLACKBOX_LOCAL_URL:-}
       BLACKBOX_LOCAL_MODEL: ${BLACKBOX_LOCAL_MODEL:-}
       BLACKBOX_OLLAMA_URL: ${BLACKBOX_OLLAMA_URL:-}
       BLACKBOX_GGUF_MAX_BYTES: ${BLACKBOX_GGUF_MAX_BYTES:-8589934592}
+      BLACKBOX_OPENCODE_AUTOUPDATE: ${BLACKBOX_OPENCODE_AUTOUPDATE:-1}
       MODEL_KEY: ${MODEL_KEY:-}
     mem_limit: 1g
     pids_limit: 128
 volumes:
   data:
   filtered:
+  opencode_bin:

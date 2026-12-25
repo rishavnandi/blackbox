@@ -32,16 +32,185 @@ job_lock = threading.Lock()
 job_gate = threading.Lock()
 job = {"status": "idle", "name": "", "error": "", "bytes": 0, "total": 0, "model": ""}
 model_cache = (0, [])
+opencode_lock = threading.Lock()
+opencode_path = "opencode"
+opencode_version = ""
+OPENCODE_RELEASES_API = "https://api.github.com/repos/anomalyco/opencode/releases/latest"
+OPENCODE_UPDATE_INTERVAL = 24 * 3600
 local = os.getenv("BLACKBOX_LOCAL_URL", "").rstrip("/")
 ollama = os.getenv("BLACKBOX_OLLAMA_URL", "").rstrip("/")
 if not local and ollama:
     local = ollama + "/v1"
 
 os.environ.update(
-    OPENCODE_CONFIG_CONTENT='{"permission":{"*":"deny"},"share":"disabled"}',
+    # "ask" auto-rejects every tool in non-interactive runs without stripping
+    # OpenCode's native tool schema (which triggers Zen's free-tier 429 gate).
+    OPENCODE_CONFIG_CONTENT='{"permissions":[{"action":"*","resource":"*","effect":"ask"}],"snapshots":false,"update":"disable"}',
     OPENCODE_DISABLE_AUTOUPDATE="1",
     OPENCODE_DISABLE_PROJECT_CONFIG="1",
 )
+
+
+def parse_semver(value):
+    match = re.search(r"v?(\d+)\.(\d+)\.(\d+)", str(value or ""))
+    return tuple(int(part) for part in match.groups()) if match else (0, 0, 0)
+
+
+def _opencode_store_dir():
+    preferred = os.getenv("BLACKBOX_OPENCODE_DIR", "/opt/opencode")
+    if preferred and os.path.isdir(preferred) and os.access(preferred, os.W_OK | os.X_OK):
+        return preferred
+    fallback = os.path.join(tempfile.gettempdir(), "blackbox-opencode")
+    os.makedirs(fallback, exist_ok=True)
+    return fallback
+
+
+def opencode_bin():
+    with opencode_lock:
+        if opencode_path != "opencode":
+            return opencode_path
+    persisted = os.path.join(os.getenv("BLACKBOX_OPENCODE_DIR", "/opt/opencode"), "opencode")
+    if os.path.isfile(persisted) and os.access(persisted, os.X_OK):
+        if parse_semver(detect_opencode_version(persisted)) >= parse_semver(detect_opencode_version("opencode")):
+            with opencode_lock:
+                globals()["opencode_path"] = persisted
+            return persisted
+    return "opencode"
+
+
+def detect_opencode_version(binary=None):
+    target = binary or opencode_bin()
+    try:
+        out = subprocess.check_output([target, "--version"], timeout=10, text=True, stderr=subprocess.DEVNULL)
+        match = re.search(r"\d+\.\d+\.\d+", out)
+        return match.group(0) if match else ""
+    except Exception:
+        return ""
+
+
+def _opencode_asset_name():
+    import platform
+    machine = platform.machine().lower()
+    if machine in ("aarch64", "arm64"):
+        return "opencode-linux-arm64.tar.gz"
+    if machine in ("x86_64", "amd64"):
+        return "opencode-linux-x64.tar.gz"
+    return ""
+
+
+def safe_github_url(url):
+    try:
+        parsed = urlsplit(url)
+        host = (parsed.hostname or "").lower().rstrip(".")
+        allowed = (
+            host == "github.com"
+            or host == "api.github.com"
+            or host.endswith(".githubusercontent.com")
+        )
+        return parsed.scheme == "https" and allowed and parsed.username is None and parsed.password is None
+    except ValueError:
+        return False
+
+
+def update_opencode_once():
+    """Safely fetch the latest OpenCode v2.x binary into /tmp with SHA-256 verification."""
+    global opencode_path, opencode_version, model_cache
+    if os.getenv("BLACKBOX_OPENCODE_AUTOUPDATE", "1").lower() in ("0", "false", "no"):
+        return False
+    asset_name = _opencode_asset_name()
+    if not asset_name:
+        return False
+    current = detect_opencode_version()
+    with opencode_lock:
+        if current:
+            opencode_version = current
+    try:
+        req = Request(OPENCODE_RELEASES_API, headers={"User-Agent": "Blackbox/1.0", "Accept": "application/vnd.github+json"})
+        with urlopen(req, timeout=15) as resp:
+            release = json.loads(resp.read(2 * 1024 * 1024))
+        tag = str(release.get("tag_name") or "")
+        # Stay on v2.x automatically so a future v3 CLI change cannot break worker flags.
+        if not tag.startswith("v2.") or parse_semver(tag) <= parse_semver(current):
+            return False
+        asset = next((item for item in release.get("assets", []) if item.get("name") == asset_name), None)
+        if not isinstance(asset, dict):
+            return False
+        digest_raw = str(asset.get("digest") or "")
+        if not digest_raw.startswith("sha256:"):
+            return False
+        expected_sha = digest_raw.split(":", 1)[1].strip().lower()
+        if not re.fullmatch(r"[0-9a-f]{64}", expected_sha):
+            return False
+        url = str(asset.get("browser_download_url") or "")
+        if not safe_github_url(url):
+            return False
+
+        import tarfile
+
+        class SafeGitHubRedirect(HTTPRedirectHandler):
+            def redirect_request(self, r, fp, code, msg, headers, newurl):
+                dest = urljoin(r.full_url, newurl)
+                if not safe_github_url(dest):
+                    raise HTTPError(r.full_url, code, "Unsafe GitHub redirect", headers, fp)
+                return super().redirect_request(r, fp, code, msg, headers, dest)
+
+        opener = build_opener(SafeGitHubRedirect())
+        bin_dir = _opencode_store_dir()
+        archive_path = os.path.join(bin_dir, f"opencode-{tag}.tar.gz")
+        hasher = hashlib.sha256()
+        total = 0
+        with opener.open(Request(url, headers={"User-Agent": "Blackbox/1.0"}), timeout=60) as resp, open(archive_path, "wb") as out:
+            while True:
+                chunk = resp.read(CHUNK_BYTES)
+                if not chunk:
+                    break
+                total += len(chunk)
+                if total > 150 * 1024 * 1024:
+                    raise ValueError("OpenCode release archive too large")
+                hasher.update(chunk)
+                out.write(chunk)
+        if hasher.hexdigest().lower() != expected_sha:
+            raise ValueError("OpenCode release checksum mismatch")
+        staged = os.path.join(bin_dir, f"opencode-{tag}.tmp")
+        final = os.path.join(bin_dir, "opencode")
+        with tarfile.open(archive_path, "r:gz") as tar:
+            member = next((m for m in tar.getmembers() if m.isfile() and os.path.basename(m.name) == "opencode"), None)
+            if not member:
+                raise ValueError("opencode binary missing from archive")
+            src = tar.extractfile(member)
+            if src is None:
+                raise ValueError("Could not extract opencode binary")
+            with src, open(staged, "wb") as dst:
+                while chunk := src.read(CHUNK_BYTES):
+                    dst.write(chunk)
+        os.chmod(staged, 0o755)
+        verified = detect_opencode_version(staged)
+        if parse_semver(verified) < parse_semver(tag):
+            raise ValueError("Downloaded OpenCode binary failed verification")
+        os.replace(staged, final)
+        with opencode_lock:
+            opencode_path = final
+            opencode_version = verified
+        model_cache = (0, [])
+        print(f"Updated OpenCode CLI to v{verified}", flush=True)
+        return True
+    except Exception:
+        return False
+    finally:
+        try:
+            if "archive_path" in locals() and os.path.exists(archive_path):
+                os.remove(archive_path)
+        except OSError:
+            pass
+
+
+def start_opencode_updater():
+    def loop():
+        while True:
+            update_opencode_once()
+            time.sleep(OPENCODE_UPDATE_INTERVAL)
+
+    threading.Thread(target=loop, daemon=True).start()
 
 
 def safe_hf_host(host):
@@ -186,30 +355,65 @@ def ollama_models(strict=False):
     return found
 
 
-def cloud_models():
+def parse_cloud_models(output):
+    found = [
+        line.strip()
+        for line in (output or "").splitlines()
+        if re.fullmatch(r"opencode/[A-Za-z0-9._-]+", line.strip())
+    ]
+    preferred = ("opencode/mimo-v2.6-flash-free", "opencode/deepseek-v4.1-flash-free", "opencode/big-pickle")
+    return sorted(
+        set(found),
+        key=lambda model: (preferred.index(model) if model in preferred else len(preferred), model),
+    )
+
+
+def cloud_models(force=False):
     global model_cache
     now = time.monotonic()
-    if now < model_cache[0]:
+    if not force and now < model_cache[0]:
         return model_cache[1]
     try:
-        output = subprocess.check_output(["opencode", "models", "opencode"], timeout=25, text=True, stderr=subprocess.DEVNULL)
-        found = [line.strip() for line in output.splitlines() if re.fullmatch(r"opencode/[A-Za-z0-9._-]+-free", line.strip())]
-        found = sorted(set(found), key=lambda model: ("mimo-v2.6-flash-free" not in model, model))
+        # Remove cached catalog snapshot before refreshing so OpenCode V2 fetches
+        # the latest free model list on demand.
+        cache_file = os.path.join(os.path.expanduser("~"), ".cache", "opencode", "models.json")
+        if force and os.path.exists(cache_file):
+            try:
+                os.remove(cache_file)
+            except OSError:
+                pass
+        with tempfile.TemporaryDirectory() as cwd:
+            output = subprocess.check_output(
+                [opencode_bin(), "models", "--standalone"],
+                cwd=cwd,
+                timeout=25,
+                text=True,
+                stderr=subprocess.DEVNULL,
+            )
+        found = parse_cloud_models(output)
     except Exception:
         found = []
-    model_cache = (now + (900 if found else 30), found)
+    model_cache = (now + (300 if found else 30), found)
     return found
 
 
-def model_catalog():
+def model_catalog(force_refresh=False):
     local_models = ollama_models() if ollama else ([os.getenv("BLACKBOX_LOCAL_MODEL", "").strip()] if local else [])
     local_models = [model for model in local_models if model]
-    cloud = cloud_models()
+    cloud = cloud_models(force=force_refresh)
+    with opencode_lock:
+        version = opencode_version
+    if not version:
+        version = detect_opencode_version()
+        if version:
+            with opencode_lock:
+                globals()["opencode_version"] = version
     return {
         "models": local_models + cloud,
         "local_models": local_models,
         "cloud_models": cloud,
         "gguf_enabled": bool(ollama),
+        "opencode_version": version,
     }
 
 
@@ -246,9 +450,7 @@ def answer(data):
             headers["Authorization"] = "Bearer " + os.environ["MODEL_KEY"]
         with urlopen(Request(local + "/chat/completions", body, headers), timeout=75) as response:
             return json.load(response)["choices"][0]["message"]["content"]
-    # The CLI retries transient errors internally. Stop quota retries early so
-    # the user can select a local model without waiting for the whole timeout.
-    command = ["opencode", "run", "--pure", "--print-logs", "--log-level", "ERROR",
+    command = [opencode_bin(), "run", "--standalone", "--archived",
                "--model", model, "--format", "json", prompt]
     with tempfile.TemporaryDirectory() as cwd:
         with subprocess.Popen(command, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
@@ -259,15 +461,13 @@ def answer(data):
                     stdout, stderr = proc.communicate(timeout=2)
                     break
                 except subprocess.TimeoutExpired as exc:
-                    quota = quota_error(exc.stderr)
+                    quota = quota_error(exc.stdout) or quota_error(exc.stderr)
                     if quota or time.monotonic() >= deadline:
                         proc.kill()
                         proc.communicate()
                         if quota:
                             raise quota
                         raise RuntimeError("Provider unavailable")
-    if quota := quota_error(stderr):
-        raise quota
     parts = []
     for line in stdout.splitlines():
         if not line.startswith("{"):
@@ -276,11 +476,16 @@ def answer(data):
             event = json.loads(line)
         except json.JSONDecodeError:
             continue
+        if event.get("type") == "error":
+            err = event.get("error") if isinstance(event.get("error"), dict) else {}
+            if quota := quota_error(json.dumps(err)):
+                raise quota
         if event.get("type") == "text" and isinstance(event.get("part"), dict) and isinstance(event["part"].get("text"), str):
             parts.append(event["part"]["text"])
-    if proc.returncode != 0 or not parts:
-        if quota := quota_error(stdout):
+    if quota := (quota_error(stderr) or quota_error(stdout)):
+        if not parts:
             raise quota
+    if proc.returncode != 0 or not parts:
         raise RuntimeError("Provider unavailable")
     return "\n".join(parts)
 
@@ -296,8 +501,8 @@ class CloudQuotaError(Exception):
 def quota_error(log):
     if isinstance(log, bytes):
         log = log.decode("utf-8", "replace")
-    if re.search(r"free usage limit|rate limit|too many requests|statusCode[=: ]+429", log or "", re.I):
-        return CloudQuotaError("OpenCode's free limit was reached. Choose a local model or try later.")
+    if re.search(r"provider\.free-limit|free usage limit|rate limit|too many requests|statusCode[=: ]+429|\"status\":\s*429", log or "", re.I):
+        return CloudQuotaError("OpenCode's free limit was reached. Switch models, choose a local model, or try later.")
     return None
 
 
@@ -472,9 +677,12 @@ class Worker(BaseHTTPRequestHandler):
         self.wfile.write(raw)
 
     def do_GET(self):
-        if self.path == "/models":
+        parsed = urlsplit(self.path)
+        if parsed.path == "/models":
+            from urllib.parse import parse_qs
+            refresh = parse_qs(parsed.query).get("refresh", [""])[0] in ("1", "true")
             try:
-                self.reply(200, model_catalog())
+                self.reply(200, model_catalog(force_refresh=refresh))
             except Exception:
                 self.reply(503, {"error": "Model discovery failed"})
             return
@@ -555,4 +763,5 @@ class Worker(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
+    start_opencode_updater()
     ThreadingHTTPServer(("0.0.0.0", 8080), Worker).serve_forever()

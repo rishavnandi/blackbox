@@ -1,5 +1,6 @@
 #!/bin/sh
 set -eu
+rm -rf public
 mkdir -p public/demo
 cp site/*.html site/*.js site/*.css site/recorder.webp public/
 cp -R site/fonts public/

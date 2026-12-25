@@ -2,6 +2,8 @@ name: Publish
 on:
   push:
     branches: [main]
+  schedule:
+    - cron: "0 4 * * 1"
   workflow_dispatch:
 permissions:
   contents: read
@@ -19,6 +21,35 @@ jobs:
           go-version-file: go.mod
       - run: go test ./...
       - run: python3 -m unittest worker_test
+      - name: Resolve latest OpenCode v2 release
+        id: opencode
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, re, urllib.request
+          req = urllib.request.Request(
+              "https://api.github.com/repos/anomalyco/opencode/releases/latest",
+              headers={"User-Agent": "Blackbox-CI/1.0", "Accept": "application/vnd.github+json"},
+          )
+          try:
+              with urllib.request.urlopen(req, timeout=15) as r:
+                  rel = json.load(r)
+              tag = rel.get("tag_name", "")
+              if not re.fullmatch(r"v2\.\d+\.\d+", tag):
+                  raise ValueError("not v2")
+              sums = {}
+              for a in rel.get("assets", []):
+                  d = a.get("digest", "")
+                  if a.get("name") == "opencode-linux-arm64.tar.gz" and d.startswith("sha256:"):
+                      sums["arm64"] = d.split(":", 1)[1]
+                  if a.get("name") == "opencode-linux-x64.tar.gz" and d.startswith("sha256:"):
+                      sums["amd64"] = d.split(":", 1)[1]
+              if "arm64" in sums and "amd64" in sums:
+                  print(f"version={tag}")
+                  print(f"arm64={sums['arm64']}")
+                  print(f"amd64={sums['amd64']}")
+          except Exception as e:
+              print(f"Using Dockerfile default OpenCode version ({e})", flush=True)
+          PY
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
@@ -30,6 +61,10 @@ jobs:
         with:
           push: true
           platforms: linux/amd64,linux/arm64
+          build-args: |
+            ${{ steps.opencode.outputs.version != '' && format('OPENCODE_VERSION={0}', steps.opencode.outputs.version) || '' }}
+            ${{ steps.opencode.outputs.arm64 != '' && format('OPENCODE_SHA256_ARM64={0}', steps.opencode.outputs.arm64) || '' }}
+            ${{ steps.opencode.outputs.amd64 != '' && format('OPENCODE_SHA256_AMD64={0}', steps.opencode.outputs.amd64) || '' }}
           tags: ghcr.io/rishavnandi/blackbox:latest,ghcr.io/rishavnandi/blackbox:${{ github.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
